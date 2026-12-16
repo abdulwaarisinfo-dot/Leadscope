@@ -1,3 +1,6 @@
+import re
+
+import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
@@ -7,7 +10,29 @@ from ..schemas import ChatMessageOut, CoachAdvice, CoachIn
 from ..services import pipeline, prompts
 from ..services.analysis import get_profile
 from ..services.llm import LLMError, generate_json
+from ..services.website import WebsiteError, read_single_page
 from ..services.settings_store import effective
+
+URL_RE = re.compile(r"https?://[^\s<>\")]+", re.I)
+SKIP_HOSTS = ("linkedin.com", "wa.me", "whatsapp.com", "calendly.com")
+
+
+def linked_pages(text: str) -> str:
+    """Read up to two pages the prospect linked to, so the coach can use them. Failures are reported, not hidden."""
+    out, seen = [], set()
+    for raw in URL_RE.findall(text or ""):
+        url = raw.rstrip(".,;:!?")
+        if url in seen or any(h in url.lower() for h in SKIP_HOSTS):
+            continue
+        seen.add(url)
+        if len(seen) > 2:
+            break
+        try:
+            out.append(read_single_page(url))
+        except (WebsiteError, httpx.HTTPError, ValueError) as e:
+            out.append(f"[{url}] COULD NOT BE READ: {e}")
+    return "\n\n".join(out)
+
 
 router = APIRouter(prefix="/api/leads/{lead_id}/coach", tags=["coach"])
 
@@ -34,7 +59,7 @@ def ask(lead_id: int, body: CoachIn, db: Session = Depends(get_db)):
     if len(text) < 2:
         raise HTTPException(422, "Write or paste something first.")
 
-    prompt = prompts.coach_user(get_profile(db), lead, lead.chat, text, body.kind)
+    prompt = prompts.coach_user(get_profile(db), lead, lead.chat, text, body.kind, linked_pages(text))
     advice: CoachAdvice | None = None
     last: Exception | None = None
     for _ in range(2):
