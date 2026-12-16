@@ -1,17 +1,22 @@
 "use client";
 
-import { ArrowRight, Check, Globe, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Briefcase, Check, Globe, Linkedin, Loader2, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
-import { useAuthGate } from "@/components/AuthGate";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { mutate } from "swr";
+import { useAuthGate, useAuthStatus } from "@/components/AuthGate";
+import { PillPicker } from "@/components/onboarding/PillPicker";
 import { Logo } from "@/components/Shell";
 import { Button } from "@/components/ui/Button";
-import { ChipInput, Field, Input, LinesInput, Segmented, Textarea } from "@/components/ui/Fields";
+import { Field, Input, Segmented, Textarea } from "@/components/ui/Fields";
 import { Banner, Spinner } from "@/components/ui/Misc";
 import { useToast } from "@/components/ui/Toast";
 import { api } from "@/lib/api";
-import { useProfile } from "@/lib/hooks";
-import type { Profile } from "@/lib/types";
+import { cn } from "@/lib/format";
+import { useProfile, useSettings } from "@/lib/hooks";
+import { DISQUALIFIERS, INDUSTRIES, OFFERS, PAINS, REGIONS, ROLES, SERVICES, SIZES, TITLES, TONES, mergeSuggestions } from "@/lib/suggestions";
+import type { Profile, ProfileAnalysis, Suggestions } from "@/lib/types";
 
 const EMPTY: Profile = {
   business_name: "",
@@ -32,85 +37,69 @@ const EMPTY: Profile = {
   pricing_notes: "",
   playbook_notes: "",
 };
+const NO_SUGGESTIONS: Suggestions = { services: [], industries: [], roles: [], regions: [], pains: [], disqualifiers: [] };
 
-const EXAMPLE_TEMPLATE = `Hi Dr. [Last name],
+const EXAMPLE_TEMPLATE = `Hi [First name],
 
-I'm [your name], a [your title]. I'm building an AI assistant for clinics that answers patient questions on WhatsApp and your website, and takes appointment requests, 24 hours a day.
+I'm [your name], [your title] at [your business]. I help [type of company] with [the one problem you solve].
 
-I made a 1-minute video showing how it would work for a clinic:
-[video link]
+I'm writing to you because [one specific thing you noticed about their business]. [One sentence on what you could do for them, with a concrete result.]
 
-What it does
-• Answers common questions using your clinic's own details: timings, treatments, doctors
-• Takes appointment requests, even after hours
-• Shows every conversation on one simple dashboard for your team
-
-The video is a design preview. I'm looking for one clinic to try a working version free for two weeks, in return for honest feedback. If you'd like to be that clinic, reply "yes" or book a short call: [booking link]
+I'd like to [your offer, for example: show you a 10 minute demo / run a free audit]. If you're open to it, reply "yes" or book a time here: [booking link]
 
 Thanks,
 [your name]
 [your title]
 WhatsApp: [your number with country code]
-[your website]
-[postal address, for US recipients]
 
 If this isn't relevant, reply "no thanks" and I won't write again.`;
 
-// The playbook fields are never overwritten when the business is re-read from a website.
-const keepMine = (p: Profile) => ({
-  sender_name: p.sender_name,
-  outreach_template: p.outreach_template,
-  sender_title: p.sender_title,
-  whatsapp: p.whatsapp,
-  booking_url: p.booking_url,
-  video_url: p.video_url,
-  postal_address: p.postal_address,
-  pricing_notes: p.pricing_notes,
-  playbook_notes: p.playbook_notes,
-});
+const KEEP_MINE: (keyof Profile)[] = ["outreach_template", "pricing_notes", "playbook_notes", "booking_url", "whatsapp", "video_url", "postal_address", "sender_title", "sender_name"];
 
-const PROGRESS = ["Reading your website…", "Understanding what you offer…", "Sketching your ideal customer…"];
+type StepKey = "sources" | "business" | "customers" | "voice" | "playbook" | "ai";
+const STEPS: { key: StepKey; label: string }[] = [
+  { key: "sources", label: "Your links" },
+  { key: "business", label: "Your business" },
+  { key: "customers", label: "Your customers" },
+  { key: "voice", label: "Your voice" },
+  { key: "playbook", label: "Your playbook" },
+  { key: "ai", label: "Turn on AI" },
+];
 
 export default function OnboardingPage() {
   const ready = useAuthGate();
   const router = useRouter();
   const toast = useToast();
-  const { data: existing } = useProfile();
-
-  const [step, setStep] = useState<"start" | "review">("start");
-  const [mode, setMode] = useState<"website" | "describe">("website");
-  const [url, setUrl] = useState("");
-  const [description, setDescription] = useState("");
-  const [profile, setProfile] = useState<Profile>(EMPTY);
-  const [notes, setNotes] = useState<string[]>([]);
-  const [busy, setBusy] = useState(false);
+  const { data: loaded } = useProfile();
+  const { data: auth } = useAuthStatus();
+  const { data: settings } = useSettings();
+  const [p, setP] = useState<Profile>(EMPTY);
+  const [editing, setEditing] = useState(false);
+  const [i, setI] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  const [progress, setProgress] = useState(0);
-  const [loaded, setLoaded] = useState(false);
-  const [filling, setFilling] = useState(false);
-  const [fillError, setFillError] = useState("");
-
-  // Coming back later to edit: jump straight to the review step with what is saved.
-  useEffect(() => {
-    if (existing && !loaded) {
-      setLoaded(true);
-      if (existing.onboarded) {
-        setProfile(existing);
-        setUrl(existing.website_url);
-        setStep("review");
-      }
-    }
-  }, [existing, loaded]);
+  const [sug, setSug] = useState<Suggestions>(NO_SUGGESTIONS);
+  const [hot, setHot] = useState<Suggestions>(NO_SUGGESTIONS);
+  const init = useRef(false);
+  const top = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!busy) return;
-    setProgress(0);
-    const t = setInterval(() => setProgress((p) => Math.min(p + 1, PROGRESS.length - 1)), 2600);
-    return () => clearInterval(t);
-  }, [busy]);
+    if (!loaded || init.current) return;
+    init.current = true;
+    setP({ ...EMPTY, ...loaded, sender_name: loaded.sender_name || auth?.user?.name || "" });
+    setEditing(loaded.onboarded);
+    setI(loaded.onboarded || loaded.business_name ? 1 : 0);
+  }, [loaded, auth]);
 
-  if (!ready || !existing) {
+  const steps = useMemo(() => (editing ? STEPS.filter((s) => s.key !== "ai") : STEPS), [editing]);
+  const step = steps[Math.min(i, steps.length - 1)];
+  const set = <K extends keyof Profile>(k: K, v: Profile[K]) => setP((x) => ({ ...x, [k]: v }));
+  const setIcp = <K extends keyof Profile["icp"]>(k: K, v: Profile["icp"][K]) => setP((x) => ({ ...x, icp: { ...x.icp, [k]: v } }));
+
+  useEffect(() => {
+    top.current?.scrollIntoView({ block: "start" });
+  }, [i]);
+
+  if (!ready || !loaded) {
     return (
       <div className="flex h-screen items-center justify-center">
         <Spinner className="h-5 w-5" />
@@ -118,240 +107,485 @@ export default function OnboardingPage() {
     );
   }
 
-  const analyze = async () => {
-    setBusy(true);
-    setError("");
-    try {
-      const res = await api.post<{ profile: Profile; demo: boolean; notes: string[] }>("/profile/analyze", {
-        website_url: mode === "website" ? url : "",
-        description: mode === "describe" ? description : "",
-      });
-      setProfile({ ...EMPTY, ...res.profile, ...keepMine(profile) });
-      setNotes(res.notes);
-      setStep("review");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Something went wrong.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const fillFromSite = async () => {
-    setFilling(true);
-    setFillError("");
-    try {
-      const res = await api.post<{ profile: Profile; demo: boolean; notes: string[] }>("/profile/analyze", { website_url: url, description: "" });
-      setProfile({ ...EMPTY, ...res.profile, website_url: res.profile.website_url || url, ...keepMine(profile) });
-      setNotes(res.notes);
-      toast.success("Filled from your website. Check the details below.");
-    } catch (e) {
-      setFillError(e instanceof Error ? e.message : "Could not read that website.");
-    } finally {
-      setFilling(false);
-    }
-  };
-
-  const save = async () => {
+  const persist = async (finish: boolean) => {
     setSaving(true);
     try {
-      await api.put("/profile", { ...profile, onboarded: true });
-      toast.success("Your business profile is saved");
-      router.push("/leads");
+      await api.put("/profile", { ...p, onboarded: editing || finish });
+      await mutate("/profile");
+      return true;
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not save.");
+      toast.error(e instanceof Error ? e.message : "Could not save. Try again.");
+      return false;
+    } finally {
       setSaving(false);
     }
   };
 
-  const skip = async () => {
-    await api.put("/profile", { ...EMPTY, onboarded: true });
-    router.push("/leads");
+  const valid: Record<StepKey, boolean> = {
+    sources: true,
+    business: p.business_name.trim().length > 0,
+    customers: p.icp.industries.length + p.icp.roles.length > 0,
+    voice: p.sender_name.trim().length > 0,
+    playbook: true,
+    ai: true,
+  };
+  const why: Partial<Record<StepKey, string>> = {
+    business: "Add your business name to continue.",
+    customers: "Pick at least one industry or role to continue.",
+    voice: "Add the name you sign messages with.",
   };
 
-  const set = <K extends keyof Profile>(key: K, value: Profile[K]) => setProfile((p) => ({ ...p, [key]: value }));
-  const setIcp = <K extends keyof Profile["icp"]>(key: K, value: Profile["icp"][K]) => setProfile((p) => ({ ...p, icp: { ...p.icp, [key]: value } }));
+  const last = i === steps.length - 1;
+  const next = async () => {
+    if (!valid[step.key]) return;
+    if (last) {
+      if (await persist(true)) {
+        if (editing) toast.success("Saved.");
+        router.replace(editing ? "/settings" : "/today");
+      }
+      return;
+    }
+    if (step.key !== "sources" && !(await persist(false))) return;
+    setI(i + 1);
+  };
+  const back = () => setI(Math.max(0, i - 1));
+
+  const applyAnalysis = (r: ProfileAnalysis) => {
+    setSug(r.suggestions);
+    setHot(r.suggestions);
+    setP((cur) => {
+      const merged: Profile = { ...cur };
+      for (const key of Object.keys(r.profile) as (keyof Profile)[]) {
+        if (key === "onboarded") continue;
+        const incoming = r.profile[key];
+        if (KEEP_MINE.includes(key) && cur[key]) continue;
+        if (key === "icp") {
+          const a = r.profile.icp;
+          merged.icp = {
+            industries: a.industries.length ? a.industries : cur.icp.industries,
+            roles: a.roles.length ? a.roles : cur.icp.roles,
+            company_size: a.company_size || cur.icp.company_size,
+            regions: a.regions.length ? a.regions : cur.icp.regions,
+            pains: a.pains.length ? a.pains : cur.icp.pains,
+            disqualifiers: a.disqualifiers.length ? a.disqualifiers : cur.icp.disqualifiers,
+          };
+        } else if (Array.isArray(incoming) ? incoming.length : incoming) {
+          (merged as unknown as Record<string, unknown>)[key] = incoming;
+        }
+      }
+      return merged;
+    });
+  };
 
   return (
-    <div className="mx-auto flex min-h-screen max-w-2xl flex-col px-5 py-8">
-      <header className="flex items-center justify-between">
+    <div className="min-h-screen bg-bg">
+      <div ref={top} />
+      <header className="mx-auto flex max-w-[680px] items-center justify-between px-5 pb-2 pt-6">
         <Logo />
-        <span className="text-sm text-ink3">Step {step === "start" ? 1 : 2} of 2</span>
+        <span className="text-xs text-ink3">{editing ? "Edit your business" : `Step ${i + 1} of ${steps.length}`}</span>
       </header>
 
-      {step === "start" ? (
-        <section className="flex flex-1 flex-col justify-center py-12 animate-rise">
-          <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink">Let&rsquo;s start with your business.</h1>
-          <p className="mt-2 max-w-lg text-[15px] text-ink2">
-            Share your website and we&rsquo;ll learn what you sell and who buys it. Every lead you add is judged against this, so the advice fits you, not a template.
-          </p>
+      <nav aria-label="Progress" className="mx-auto max-w-[680px] px-5 pt-3">
+        <ol className="flex gap-1.5">
+          {steps.map((s, idx) => (
+            <li key={s.key} className="flex-1">
+              <button
+                type="button"
+                disabled={!editing && idx > i}
+                onClick={() => (editing || idx < i) && setI(idx)}
+                aria-current={idx === i ? "step" : undefined}
+                aria-label={`${s.label}${idx < i ? " (done)" : ""}`}
+                className="group block w-full py-1.5 disabled:cursor-default"
+              >
+                <span className={cn("block h-1 rounded-full transition-colors", idx <= i ? "bg-ink" : "bg-line2")} />
+                <span className={cn("mt-1.5 hidden text-2xs font-medium sm:block", idx === i ? "text-ink" : "text-ink3")}>{s.label}</span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
 
-          <div className="mt-8">
-            <Segmented
-              value={mode}
-              onChange={setMode}
-              options={[
-                { value: "website", label: "I have a website" },
-                { value: "describe", label: "Describe it myself" },
-              ]}
-            />
-          </div>
+      <main key={step.key} className="mx-auto max-w-[680px] animate-rise px-5 pb-32 pt-8">
+        {step.key === "sources" && <SourcesStep p={p} editing={editing} onAnalysis={applyAnalysis} onSkip={() => setI(1)} onContinue={() => setI(1)} setWebsite={(v) => set("website_url", v)} />}
+        {step.key === "business" && <BusinessStep p={p} set={set} sug={sug} hot={hot} />}
+        {step.key === "customers" && <CustomersStep p={p} setIcp={setIcp} sug={sug} hot={hot} />}
+        {step.key === "voice" && <VoiceStep p={p} set={set} />}
+        {step.key === "playbook" && <PlaybookStep p={p} set={set} />}
+        {step.key === "ai" && <AiStep configured={!!settings?.llm_configured} usingServerKey={!!settings?.uses_server_key} creditsLeft={settings?.credits_left ?? null} provider={settings?.llm_provider ?? ""} />}
+      </main>
 
-          <div className="mt-4">
-            {mode === "website" ? (
-              <Field label="Website address" hint="We read your public pages: home, about and services.">
-                <div className="relative">
-                  <Globe className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink3" aria-hidden />
-                  <Input autoFocus value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && url.trim() && analyze()} placeholder="yourcompany.com" className="h-11 pl-9 text-[15px]" />
-                </div>
-              </Field>
-            ) : (
-              <Field label="What do you do, and for whom?" hint="Two or three sentences is plenty.">
-                <Textarea autoFocus minRows={5} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="We build AI receptionists that answer calls and book appointments for dental clinics in Pakistan." />
-              </Field>
-            )}
-          </div>
-
-          {error && (
-            <div className="mt-4">
-              <Banner tone="error">{error}</Banner>
-            </div>
-          )}
-
-          <div className="mt-6 flex items-center gap-3">
-            <Button variant="primary" size="md" onClick={analyze} loading={busy} disabled={mode === "website" ? !url.trim() : description.trim().length < 15} icon={!busy ? <Sparkles className="h-4 w-4" /> : undefined} className="h-10 px-5">
-              {busy ? PROGRESS[progress] : "Analyze my business"}
+      {step.key !== "sources" && (
+        <footer className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-bg/90 backdrop-blur">
+          <div className="mx-auto flex max-w-[680px] items-center gap-3 px-5 py-3.5">
+            <Button variant="ghost" onClick={back} icon={<ArrowLeft className="h-4 w-4" />} className={cn(i === 0 && "invisible")}>
+              Back
             </Button>
-            {!busy && (
-              <Button variant="ghost" onClick={skip}>
+            <div className="min-w-0 flex-1">
+              <p className="hidden truncate text-xs text-ink3 sm:block" aria-live="polite">
+                {!valid[step.key] ? why[step.key] : ""}
+              </p>
+            </div>
+            {step.key === "playbook" && !last && (
+              <Button variant="ghost" onClick={() => setI(i + 1)}>
                 Skip for now
               </Button>
             )}
-          </div>
-        </section>
-      ) : (
-        <section className="flex-1 py-8 animate-rise">
-          <h1 className="text-[24px] font-semibold tracking-tight text-ink">Check what we learned</h1>
-          <p className="mt-1.5 max-w-lg text-[15px] text-ink2">Fix anything that is off. This is the brief every lead is measured against, and you can change it later in Settings.</p>
-
-          {notes.map((n) => (
-            <div key={n} className="mt-4">
-              <Banner tone="warn">{n}</Banner>
-            </div>
-          ))}
-
-          <div className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <label htmlFor="fill-url" className="text-sm font-medium text-ink">Fill everything from your website</label>
-            <p className="mt-0.5 text-sm text-ink2">We read your public pages and fill in the details below. It replaces your business details and ideal customer. Your outreach and pricing stay as they are.</p>
-            <div className="mt-3 flex gap-2">
-              <Input id="fill-url" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && url.trim() && !filling && fillFromSite()} placeholder="yourcompany.com" className="h-10" />
-              <Button variant="primary" onClick={fillFromSite} loading={filling} disabled={!url.trim()} icon={!filling ? <Sparkles className="h-4 w-4" /> : undefined} className="h-10 shrink-0">
-                {filling ? "Reading your site…" : "Fill it in"}
+            {step.key === "ai" && !settings?.llm_configured && (
+              <Button variant="ghost" onClick={next} loading={saving}>
+                Use demo mode
               </Button>
-            </div>
-            {fillError && <p role="alert" className="mt-2 text-sm text-bad">{fillError}</p>}
-          </div>
-
-          <div className="mt-8 space-y-8">
-            <Group title="Your business">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Business name">
-                  <Input value={profile.business_name} onChange={(e) => set("business_name", e.target.value)} />
-                </Field>
-                <Field label="Your name" hint="Used to sign messages.">
-                  <Input value={profile.sender_name} onChange={(e) => set("sender_name", e.target.value)} placeholder="Waris Ali" />
-                </Field>
-              </div>
-              <Field label="What you do">
-                <Textarea autoGrow minRows={3} value={profile.what_we_do} onChange={(e) => set("what_we_do", e.target.value)} />
-              </Field>
-              <Field label="Services" hint="Press Enter after each one.">
-                <ChipInput value={profile.services} onChange={(v) => set("services", v)} placeholder="AI chatbots, voice agents, dashboards…" />
-              </Field>
-              <Field label="What you offer first" hint="The easiest yes: a pilot, an audit, a free demo.">
-                <Textarea autoGrow minRows={2} value={profile.offer_notes} onChange={(e) => set("offer_notes", e.target.value)} />
-              </Field>
-              <Field label="How you sound">
-                <Input value={profile.tone} onChange={(e) => set("tone", e.target.value)} />
-              </Field>
-            </Group>
-
-            <Group title="Your outreach">
-              <Field label="Your message template" hint="Every first email follows this. We adapt the greeting and the bullets to each lead, and keep your wording, ask and sign-off. Use [brackets] for details we fill in.">
-                <Textarea autoGrow minRows={8} value={profile.outreach_template} onChange={(e) => set("outreach_template", e.target.value)} placeholder="Paste the message you usually send…" />
-              </Field>
-              {!profile.outreach_template && (
-                <Button size="sm" onClick={() => set("outreach_template", EXAMPLE_TEMPLATE)}>
-                  Start from an example
-                </Button>
-              )}
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Your title" hint="Shown under your name.">
-                  <Input value={profile.sender_title} onChange={(e) => set("sender_title", e.target.value)} placeholder="Product Builder" />
-                </Field>
-                <Field label="WhatsApp number" hint="With country code.">
-                  <Input value={profile.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} placeholder="+92 …" />
-                </Field>
-                <Field label="Booking link">
-                  <Input value={profile.booking_url} onChange={(e) => set("booking_url", e.target.value)} placeholder="https://cal.com/…" />
-                </Field>
-                <Field label="Video link">
-                  <Input value={profile.video_url} onChange={(e) => set("video_url", e.target.value)} placeholder="https://…" />
-                </Field>
-              </div>
-              <Field label="Postal address" hint="Only if you write to people in the US. Leave empty otherwise.">
-                <Input value={profile.postal_address} onChange={(e) => set("postal_address", e.target.value)} />
-              </Field>
-              <Field label="Your own sales lessons" hint="What you have learned works and does not work with your buyers. These override the built-in sales playbook. For example: which channel they answer on, what they object to, who really decides.">
-                <Textarea autoGrow minRows={4} value={profile.playbook_notes} onChange={(e) => set("playbook_notes", e.target.value)} placeholder={"Clinic owners reply fastest on WhatsApp.\nReceptionists block emails, so ask for the owner.\nNever lead with price."} />
-              </Field>
-              <Field label="Pricing and rules" hint="What the reply coach may say about price, discounts, timelines and what you will not do. If this is empty, the coach will not name any price.">
-                <Textarea autoGrow minRows={4} value={profile.pricing_notes} onChange={(e) => set("pricing_notes", e.target.value)} placeholder={"Free pilot for 2 weeks.\nAfter that: …\nNever discount more than …"} />
-              </Field>
-            </Group>
-
-            <Group title="Your ideal customer">
-              <Field label="Industries">
-                <ChipInput value={profile.icp.industries} onChange={(v) => setIcp("industries", v)} placeholder="Healthcare, real estate…" />
-              </Field>
-              <Field label="Who buys (job titles)">
-                <ChipInput value={profile.icp.roles} onChange={(v) => setIcp("roles", v)} placeholder="Owner, Operations manager…" />
-              </Field>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Company size">
-                  <Input value={profile.icp.company_size} onChange={(e) => setIcp("company_size", e.target.value)} placeholder="5 to 50 people" />
-                </Field>
-                <Field label="Regions">
-                  <ChipInput value={profile.icp.regions} onChange={(v) => setIcp("regions", v)} placeholder="Pakistan, UAE…" />
-                </Field>
-              </div>
-              <Field label="Problems they have that you solve" hint="One per line.">
-                <LinesInput value={profile.icp.pains} onChange={(v) => setIcp("pains", v)} placeholder="Missed calls after hours" />
-              </Field>
-              <Field label="Signs a company is a poor fit" hint="One per line.">
-                <LinesInput value={profile.icp.disqualifiers} onChange={(v) => setIcp("disqualifiers", v)} placeholder="Solo practitioners with no staff" minRows={2} />
-              </Field>
-            </Group>
-          </div>
-
-          <div className="sticky bottom-0 -mx-5 mt-8 flex items-center justify-between border-t border-line bg-bg/90 px-5 py-4 backdrop-blur">
-            <Button variant="ghost" onClick={() => (existing.onboarded ? router.push("/settings") : setStep("start"))}>
-              {existing.onboarded ? "Cancel" : "Back"}
-            </Button>
-            <Button variant="primary" onClick={save} loading={saving} icon={existing.onboarded ? <Check className="h-4 w-4" /> : <ArrowRight className="h-4 w-4" />} className="h-10 px-5">
-              {existing.onboarded ? "Save changes" : "Looks good, start"}
+            )}
+            <Button variant="primary" onClick={next} loading={saving} disabled={!valid[step.key]} className="h-10 px-5">
+              {last ? (editing ? "Save changes" : "Finish") : "Continue"}
+              {!last && <ArrowRight className="h-4 w-4" aria-hidden />}
             </Button>
           </div>
-        </section>
+        </footer>
       )}
     </div>
   );
 }
 
-function Group({ title, children }: { title: string; children: React.ReactNode }) {
+function Heading({ title, sub }: { title: string; sub: ReactNode }) {
   return (
-    <fieldset className="space-y-4 rounded-2xl border border-line bg-surface p-5 shadow-card">
-      <legend className="-ml-1 px-1 text-sm font-semibold text-ink">{title}</legend>
-      {children}
-    </fieldset>
+    <div className="mb-8">
+      <h1 className="text-[28px] font-semibold leading-tight tracking-tight text-ink">{title}</h1>
+      <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-ink2">{sub}</p>
+    </div>
+  );
+}
+
+// ---------- 1. Links ----------
+
+const PROGRESS_LINES = ["Reading your pages", "Working out what you sell", "Finding who buys it", "Preparing suggestions"];
+
+function SourcesStep({ p, editing, onAnalysis, onSkip, onContinue, setWebsite }: { p: Profile; editing: boolean; onAnalysis: (r: ProfileAnalysis) => void; onSkip: () => void; onContinue: () => void; setWebsite: (v: string) => void }) {
+  const [site, setSite] = useState(p.website_url);
+  const [linkedin, setLinkedin] = useState("");
+  const [upwork, setUpwork] = useState("");
+  const [about, setAbout] = useState("");
+  const [phase, setPhase] = useState<"input" | "working" | "result">("input");
+  const [line, setLine] = useState(0);
+  const [error, setError] = useState("");
+  const [result, setResult] = useState<ProfileAnalysis | null>(null);
+  const [showAbout, setShowAbout] = useState(false);
+  const any = [site, linkedin, upwork, about].some((x) => x.trim());
+
+  useEffect(() => {
+    if (phase !== "working") return;
+    setLine(0);
+    const t = setInterval(() => setLine((l) => Math.min(l + 1, PROGRESS_LINES.length - 1)), 2200);
+    return () => clearInterval(t);
+  }, [phase]);
+
+  const run = async () => {
+    setPhase("working");
+    setError("");
+    try {
+      const r = await api.post<ProfileAnalysis>("/profile/analyze", { website_url: site, linkedin_url: linkedin, upwork_url: upwork, description: about });
+      setResult(r);
+      onAnalysis(r);
+      if (r.profile.website_url) setWebsite(r.profile.website_url);
+      if (r.notes.some((n) => /paste/i.test(n))) setShowAbout(true);
+      setPhase("result");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not read your links.");
+      if (/paste/i.test(String(e instanceof Error ? e.message : ""))) setShowAbout(true);
+      setPhase("input");
+    }
+  };
+
+  if (phase === "working") {
+    return (
+      <div className="pt-6">
+        <Heading title="Reading your profile…" sub="This takes about 10 seconds." />
+        <ul className="space-y-3.5 rounded-2xl border border-line bg-surface p-6 shadow-card" role="status">
+          {PROGRESS_LINES.map((l, idx) => (
+            <li key={l} className={cn("flex items-center gap-3 text-[15px] transition-opacity", idx > line ? "opacity-35" : "opacity-100")}>
+              {idx < line ? <Check className="h-[18px] w-[18px] text-good" aria-hidden /> : idx === line ? <Loader2 className="h-[18px] w-[18px] animate-spin text-ink2" aria-hidden /> : <span className="h-[18px] w-[18px] rounded-full border border-line2" aria-hidden />}
+              {l}
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+
+  if (phase === "result" && result) {
+    const pr = result.profile;
+    return (
+      <div>
+        <Heading title={result.read.length ? "Here is what we found" : "We could not read your links"} sub={result.read.length ? "Check the next steps and change anything that is off. You are always in control." : "No problem. Add a short description below, or fill the next steps in yourself."} />
+        <div className="space-y-4">
+          <ul className="space-y-2 rounded-2xl border border-line bg-surface p-5 shadow-card">
+            {result.read.map((r) => (
+              <li key={r} className="flex items-center gap-2.5 text-[15px] text-ink">
+                <Check className="h-[18px] w-[18px] text-good" aria-hidden /> Read: {r}
+              </li>
+            ))}
+            {result.notes.map((n) => (
+              <li key={n} className="flex items-start gap-2.5 text-sm text-ink2">
+                <AlertTriangle className="mt-0.5 h-[18px] w-[18px] shrink-0 text-amber-600" aria-hidden /> {n}
+              </li>
+            ))}
+          </ul>
+          {!result.demo && (pr.business_name || pr.services.length > 0) && (
+            <div className="rounded-2xl border border-line bg-surface p-5 shadow-card">
+              <p className="flex items-center gap-1.5 text-2xs font-semibold uppercase tracking-wider text-accent">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden /> What we understood
+              </p>
+              <p className="mt-2 text-lg font-semibold text-ink">{pr.business_name || "Your business"}</p>
+              {pr.what_we_do && <p className="mt-1 text-sm leading-relaxed text-ink2">{pr.what_we_do}</p>}
+              {pr.services.length > 0 && (
+                <p className="mt-3 flex flex-wrap gap-1.5">
+                  {pr.services.map((s) => (
+                    <span key={s} className="rounded-full bg-sunken px-2.5 py-1 text-xs font-medium text-ink2">
+                      {s}
+                    </span>
+                  ))}
+                </p>
+              )}
+            </div>
+          )}
+          {result.demo && <Banner tone="warn">AI is not connected yet, so we could not fill your profile automatically. You can still fill each step by hand, and connect AI in the last step.</Banner>}
+          {showAbout && (
+            <Field label="Paste your About section or bio" hint="Open your LinkedIn or Upwork profile, copy the About text, paste it here, then try again.">
+              <Textarea autoGrow minRows={4} value={about} onChange={(e) => setAbout(e.target.value)} />
+            </Field>
+          )}
+        </div>
+        <div className="mt-7 flex flex-wrap items-center gap-3">
+          <Button variant="primary" className="h-10 px-5" onClick={onContinue} icon={<ArrowRight className="h-4 w-4" />}>
+            Looks right, continue
+          </Button>
+          <Button onClick={() => (showAbout && about.trim() ? run() : setPhase("input"))}>{showAbout && about.trim() ? "Try again with my text" : "Add more details"}</Button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div>
+      <Heading title={editing ? "Refill from your links" : "Let’s set up your business"} sub="Add any links you have. We read them and fill in everything for you, so you type almost nothing. Nothing is posted anywhere." />
+      <div className="space-y-3">
+        <SourceRow icon={<Globe className="h-[18px] w-[18px]" />} label="Website" placeholder="yourcompany.com" value={site} onChange={setSite} />
+        <SourceRow icon={<Linkedin className="h-[18px] w-[18px]" />} label="LinkedIn profile" placeholder="linkedin.com/in/yourname" value={linkedin} onChange={setLinkedin} />
+        <SourceRow icon={<Briefcase className="h-[18px] w-[18px]" />} label="Upwork profile" placeholder="upwork.com/freelancers/~…" value={upwork} onChange={setUpwork} />
+      </div>
+      <p className="mt-3 text-xs leading-relaxed text-ink3">LinkedIn and Upwork do not allow tools to read their pages. If a link cannot be read, you can paste your About text instead. It works just as well.</p>
+
+      {showAbout ? (
+        <Field label="Or paste a bio or About section" className="mt-5">
+          <Textarea autoGrow minRows={4} value={about} onChange={(e) => setAbout(e.target.value)} placeholder="For example: I run a small studio that builds AI assistants for clinics in Pakistan…" />
+        </Field>
+      ) : (
+        <button type="button" onClick={() => setShowAbout(true)} className="mt-4 text-sm font-medium text-ink2 underline underline-offset-2 hover:text-ink">
+          Nothing to link? Describe your business in a few lines instead
+        </button>
+      )}
+
+      {error && <div className="mt-4"><Banner tone="error">{error}</Banner></div>}
+
+      <div className="mt-8 flex flex-wrap items-center gap-3">
+        <Button variant="primary" className="h-10 px-5" disabled={!any} onClick={run} icon={<Sparkles className="h-4 w-4" />}>
+          Build my profile
+        </Button>
+        <Button variant="ghost" onClick={onSkip}>
+          {editing ? "Cancel" : "I’ll fill it in myself"}
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+function SourceRow({ icon, label, placeholder, value, onChange }: { icon: ReactNode; label: string; placeholder: string; value: string; onChange: (v: string) => void }) {
+  return (
+    <label className="flex items-center gap-3 rounded-xl border border-line2 bg-surface px-3.5 py-2.5 shadow-card transition focus-within:border-accent focus-within:ring-2 focus-within:ring-accent/20">
+      <span className="text-ink3" aria-hidden>
+        {icon}
+      </span>
+      <span className="w-[7.5rem] shrink-0 text-sm font-medium text-ink">{label}</span>
+      <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} aria-label={label} className="h-7 min-w-0 flex-1 bg-transparent text-base text-ink placeholder:text-ink3 focus:outline-none" />
+    </label>
+  );
+}
+
+// ---------- 2. Business ----------
+
+type SetFn = <K extends keyof Profile>(k: K, v: Profile[K]) => void;
+
+function BusinessStep({ p, set, sug, hot }: { p: Profile; set: SetFn; sug: Suggestions; hot: Suggestions }) {
+  const addOffer = (o: string) => set("offer_notes", p.offer_notes.trim() ? `${p.offer_notes.trim().replace(/\.$/, "")}. ${o}.` : o);
+  return (
+    <div>
+      <Heading title="What do you do?" sub="This is how the AI explains you to prospects. Keep it plain and specific." />
+      <div className="space-y-7">
+        <Field label="Business name">
+          <Input value={p.business_name} onChange={(e) => set("business_name", e.target.value)} placeholder="Acme Studio" autoComplete="organization" />
+        </Field>
+        <Field label="In one or two sentences, what do you do and for whom?" hint="For example: We build AI receptionists for clinics so they never miss a patient call.">
+          <Textarea autoGrow minRows={3} value={p.what_we_do} onChange={(e) => set("what_we_do", e.target.value)} />
+        </Field>
+        <PillPicker label="What do you offer?" hint="Pick all that apply, or add your own." value={p.services} onChange={(v) => set("services", v)} suggestions={mergeSuggestions(sug.services, SERVICES, p.services)} highlight={hot.services} max={10} />
+        <div className="space-y-2.5">
+          <Field label="What would you offer a new prospect first?" hint="A small, low-risk first step gets more replies than a full pitch.">
+            <Textarea autoGrow minRows={2} value={p.offer_notes} onChange={(e) => set("offer_notes", e.target.value)} placeholder="For example: a free 2-week pilot" />
+          </Field>
+          <div className="flex flex-wrap gap-1.5">
+            {OFFERS.map((o) => (
+              <button key={o} type="button" onClick={() => addOffer(o)} className="h-8 rounded-full border border-line2 bg-surface px-3 text-sm text-ink2 transition hover:border-ink/30 hover:text-ink">
+                + {o}
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 3. Customers ----------
+
+function CustomersStep({ p, setIcp, sug, hot }: { p: Profile; setIcp: <K extends keyof Profile["icp"]>(k: K, v: Profile["icp"][K]) => void; sug: Suggestions; hot: Suggestions }) {
+  const [more, setMore] = useState(p.icp.disqualifiers.length > 0);
+  const icp = p.icp;
+  return (
+    <div>
+      <Heading title="Who do you want to reach?" sub="The AI scores every lead against this. The clearer it is, the better the scores. Pick a few; you can change them any time." />
+      <div className="space-y-8">
+        <PillPicker label="Industries" value={icp.industries} onChange={(v) => setIcp("industries", v)} suggestions={mergeSuggestions(sug.industries, INDUSTRIES, icp.industries)} highlight={hot.industries} max={6} />
+        <PillPicker label="Who buys? (job titles)" value={icp.roles} onChange={(v) => setIcp("roles", v)} suggestions={mergeSuggestions(sug.roles, ROLES, icp.roles)} highlight={hot.roles} max={6} />
+        <PillPicker label="Company size" hint="People who work there." single value={icp.company_size ? [icp.company_size] : []} onChange={(v) => setIcp("company_size", v[0] ?? "")} suggestions={SIZES} placeholder="Or type your own, for example 5 to 40" />
+        <PillPicker label="Where are they?" value={icp.regions} onChange={(v) => setIcp("regions", v)} suggestions={mergeSuggestions(sug.regions, REGIONS, icp.regions)} highlight={hot.regions} max={6} />
+        <PillPicker label="What problems do they have that you solve?" hint="These become the angle of every message." value={icp.pains} onChange={(v) => setIcp("pains", v)} suggestions={mergeSuggestions(sug.pains, PAINS, icp.pains)} highlight={hot.pains} max={6} />
+        {more ? (
+          <PillPicker label="Who is NOT a good fit?" hint="Leads matching these are scored low, so you do not waste time." value={icp.disqualifiers} onChange={(v) => setIcp("disqualifiers", v)} suggestions={mergeSuggestions(sug.disqualifiers, DISQUALIFIERS, icp.disqualifiers)} highlight={hot.disqualifiers} max={6} />
+        ) : (
+          <button type="button" onClick={() => setMore(true)} className="text-sm font-medium text-ink2 underline underline-offset-2 hover:text-ink">
+            Add who is not a good fit (recommended)
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// ---------- 4. Voice ----------
+
+function VoiceStep({ p, set }: { p: Profile; set: SetFn }) {
+  return (
+    <div>
+      <Heading title="How should messages sound?" sub="Messages are written in your voice and signed with the name below." />
+      <div className="space-y-7">
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Your name">
+            <Input value={p.sender_name} onChange={(e) => set("sender_name", e.target.value)} autoComplete="name" />
+          </Field>
+          <Field label="Booking link (optional)" hint="Where prospects can book a call.">
+            <Input value={p.booking_url} onChange={(e) => set("booking_url", e.target.value)} placeholder="https://cal.com/you" inputMode="url" />
+          </Field>
+        </div>
+        <PillPicker label="Your title" single value={p.sender_title ? [p.sender_title] : []} onChange={(v) => set("sender_title", v[0] ?? "")} suggestions={TITLES} placeholder="Or type your own" />
+        <PillPicker label="Tone" single value={p.tone ? [p.tone] : []} onChange={(v) => set("tone", v[0] ?? "")} suggestions={TONES} placeholder="Or describe your own tone" />
+        <Field label="WhatsApp number (optional)" hint="With country code. Added to messages when you want it.">
+          <Input value={p.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} placeholder="+92 …" inputMode="tel" />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 5. Playbook ----------
+
+function PlaybookStep({ p, set }: { p: Profile; set: SetFn }) {
+  return (
+    <div>
+      <Heading title="Your playbook" sub="Optional, and the biggest upgrade to message quality. If you already have a message that works, the AI follows it. You can come back to this later." />
+      <div className="space-y-7">
+        <div className="space-y-2">
+          <Field label="Your first-message template" hint="Use [brackets] for parts that change, like [First name]. The AI keeps your structure and fills in the rest.">
+            <Textarea autoGrow minRows={8} value={p.outreach_template} onChange={(e) => set("outreach_template", e.target.value)} />
+          </Field>
+          {!p.outreach_template.trim() && (
+            <Button size="sm" onClick={() => set("outreach_template", EXAMPLE_TEMPLATE)}>
+              Start from an example
+            </Button>
+          )}
+        </div>
+        <Field label="Pricing and rules" hint="The AI quotes prices only from here. For example: pilot is free for 2 weeks; after that from $300 a month; never give discounts in the first message.">
+          <Textarea autoGrow minRows={4} value={p.pricing_notes} onChange={(e) => set("pricing_notes", e.target.value)} />
+        </Field>
+        <Field label="Your own sales lessons" hint="What you have learned about your buyers. It overrides the built-in sales rules. For example: clinic owners answer on WhatsApp; ask for the owner, not the receptionist.">
+          <Textarea autoGrow minRows={4} value={p.playbook_notes} onChange={(e) => set("playbook_notes", e.target.value)} />
+        </Field>
+      </div>
+    </div>
+  );
+}
+
+// ---------- 6. AI ----------
+
+function AiStep({ configured, usingServerKey, creditsLeft, provider }: { configured: boolean; usingServerKey: boolean; creditsLeft: number | null; provider: string }) {
+  const toast = useToast();
+  const [prov, setProv] = useState<"openai" | "anthropic">("openai");
+  const [key, setKey] = useState("");
+  const [apollo, setApollo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  const save = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      if (key.trim()) {
+        await api.put("/settings", { llm_provider: prov, llm_api_key: key.trim() });
+        await api.post("/settings/test-llm");
+      }
+      if (apollo.trim()) await api.put("/settings", { apollo_api_key: apollo.trim() });
+      setKey("");
+      setApollo("");
+      await mutate("/settings");
+      toast.success("Saved.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Could not save.");
+      await mutate("/settings");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <Heading title="Turn on the AI" sub="The AI reads each lead, scores it and writes the messages. Without it the tool runs in a demo mode that only shows the layout." />
+      {configured ? (
+        <div className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+          <Check className="mt-0.5 h-5 w-5 text-good" aria-hidden />
+          <div>
+            <p className="font-medium text-ink">AI is on{provider ? ` (${provider})` : ""}.</p>
+            <p className="mt-0.5 text-sm text-ink2">{usingServerKey && creditsLeft !== null ? `You have ${creditsLeft} free AI actions. Add your own key below to keep going after that.` : "You are ready to add your first lead."}</p>
+          </div>
+        </div>
+      ) : (
+        <div className="mb-6">
+          <Banner tone="warn">AI is not connected. Add a key below, or skip and use demo mode.</Banner>
+        </div>
+      )}
+      <div className="space-y-5 rounded-2xl border border-line bg-surface p-5 shadow-card">
+        {configured && <p className="text-sm font-medium text-ink">Use your own key (optional)</p>}
+        <Field label="AI provider">
+          <Segmented value={prov} onChange={setProv} options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Anthropic (Claude)" }]} />
+        </Field>
+        <Field label={`${prov === "openai" ? "OpenAI" : "Anthropic"} API key`} hint="Stored encrypted. Used only for your own account. A stronger model gives noticeably better scores and replies.">
+          <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={prov === "openai" ? "sk-…" : "sk-ant-…"} />
+        </Field>
+        <Field label="Apollo API key (optional)" hint="Lets you add a lead from just a LinkedIn link and finds work emails.">
+          <Input type="password" autoComplete="off" value={apollo} onChange={(e) => setApollo(e.target.value)} />
+        </Field>
+        {error && <Banner tone="error">{error}</Banner>}
+        <Button onClick={save} loading={busy} disabled={!key.trim() && !apollo.trim()}>
+          Save and test
+        </Button>
+      </div>
+    </div>
   );
 }
