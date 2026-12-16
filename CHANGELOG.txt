@@ -1,8 +1,9 @@
+0.3.1 (includes everything in 0.3.0 and earlier)
+- Peer check: prospects who sell what you sell are marked "Peer, not a buyer", score capped at 30, and get a peer note instead of a pitch.
+- Clear intent: invite note, first message and LinkedIn message must state who you are, why you write to this person, and one small ask. Vague phrases are banned.
+- Goal first: the AI infers the prospect's goal from their own work and asks ONE specific question, never "tell me your workflow and challenges".
+- Reply coach reads links the prospect sends (e.g. a case study), uses specifics from the page, and never asks what the page already answers.
+- Reply coach does not pitch peers.
+- Timing note: if the prospect accepted less than 3 hours ago, the LinkedIn message shows "wait a few hours before sending".
 0.3.0
-- Fit score is now computed by code from a six-criteria scorecard (industry, role, need, size, region, timing), not guessed by the AI.
-- Caps: unknown need max 64, weak need max 49, weak role max 59, matching disqualifier max 25.
-- Confidence shown (high/medium/low) with the reason.
-- Built-in sales playbook added to analysis and Reply coach (consultative selling, objection handling).
-- New "Your own sales lessons" field (Settings > edit business): overrides the playbook.
-- "Was this score right?" buttons on every lead (Too high / About right / Too low + note). The last 8 verdicts guide future analyses.
-- New columns added automatically at startup (playbook_notes, fit_feedback, fit_feedback_note).
+- Fit score computed from a six-criteria scorecard; confidence; sales playbook; "Your own sales lessons"; "Was this score right?" feedback.
