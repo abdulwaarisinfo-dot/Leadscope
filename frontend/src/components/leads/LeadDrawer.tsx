@@ -15,6 +15,7 @@ import { cn, displayName, domainOf, dueTone, relativeDay, shortDate } from "@/li
 import { refreshLeadViews, useLead, useSettings } from "@/lib/hooks";
 import type { ActionButton, Analysis, LeadDetail } from "@/lib/types";
 import { DraftEditor } from "./DraftEditor";
+import { ScoreCard } from "./ScoreCard";
 
 const SOURCE_LABEL: Record<string, string> = { profile: "Profile", website: "Website", apollo: "Apollo", your_profile: "Your business", inferred: "Inferred" };
 
@@ -192,6 +193,8 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
               <p className="text-base leading-relaxed text-ink">{a.summary}</p>
               <p className="mt-2 text-base leading-relaxed text-ink2">{a.why_fit}</p>
             </Section>
+
+            <ScoreCard key={`${lead.id}-${lead.updated_at}`} lead={lead} />
 
             {(a.pros.length > 0 || a.cons.length > 0) && (
               <div className="grid gap-5 sm:grid-cols-2">
