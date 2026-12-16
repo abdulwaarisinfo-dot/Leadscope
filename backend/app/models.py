@@ -46,6 +46,7 @@ class BusinessProfile(Base):
     video_url: Mapped[str] = mapped_column(String(500), default="")
     postal_address: Mapped[str] = mapped_column(String(400), default="")
     pricing_notes: Mapped[str] = mapped_column(Text, default="")
+    playbook_notes: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
@@ -74,6 +75,9 @@ class Lead(Base):
     source: Mapped[str] = mapped_column(String(20), default="paste")  # paste|csv|manual
     profile_text: Mapped[str] = mapped_column(Text, default="")
     notes: Mapped[str] = mapped_column(Text, default="")
+    # The user's own verdict on the AI's score ("high" = scored too high, "right", "low"), used to calibrate later analyses.
+    fit_feedback: Mapped[str] = mapped_column(String(8), default="")
+    fit_feedback_note: Mapped[str] = mapped_column(Text, default="")
 
     # Analysis
     analysis: Mapped[dict | None] = mapped_column(JSON, nullable=True)
