@@ -299,3 +299,30 @@ def test_auth_gate(client, monkeypatch):
     assert client.get("/api/leads").status_code == 200
     client.post("/api/auth/logout")
     assert client.get("/api/leads").status_code == 401
+
+
+def test_url_only_lead_is_filled_from_apollo(client, monkeypatch):
+    client.put("/api/settings", json={"apollo_api_key": "ap-key"})
+    person = {"person": {"name": "Ahmed Muazu", "title": "CTO", "city": "Lahore", "country": "Pakistan",
+                         "organization": {"name": "Makinzil", "website_url": "https://makinzil.example", "industry": "pharma", "short_description": "Makes medicines."}}}
+    monkeypatch.setattr(apollo.httpx, "post", lambda *a, **k: FakeResp(200, person))
+    r = client.post("/api/leads", json={"linkedin_url": "https://linkedin.com/in/ahmed-muazu", "enrich": True})
+    assert r.status_code == 201, r.text
+    lead = client.get(f"/api/leads/{r.json()['id']}").json()
+    assert lead["analysis_status"] == "done"
+    assert (lead["full_name"], lead["job_title"], lead["company_name"]) == ("Ahmed Muazu", "CTO", "Makinzil")
+    assert lead["enrich_status"] == "not_found"  # matched the person, but no email came back
+
+
+def test_url_only_lead_fails_clearly_when_apollo_has_no_match(client, monkeypatch):
+    client.put("/api/settings", json={"apollo_api_key": "ap-key"})
+    monkeypatch.setattr(apollo.httpx, "post", lambda *a, **k: FakeResp(200, {"person": None}))
+    r = client.post("/api/leads", json={"linkedin_url": "https://linkedin.com/in/nobody-here", "enrich": True})
+    lead = client.get(f"/api/leads/{r.json()['id']}").json()
+    assert lead["analysis_status"] == "failed" and "Paste" in lead["analysis_error"]
+
+
+def test_url_only_lead_without_apollo_explains_what_to_do(client):
+    r = client.post("/api/leads", json={"linkedin_url": "https://linkedin.com/in/someone-else"})
+    lead = client.get(f"/api/leads/{r.json()['id']}").json()
+    assert lead["analysis_status"] == "failed" and "Apollo key" in lead["analysis_error"]
