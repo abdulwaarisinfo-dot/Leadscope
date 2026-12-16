@@ -4,18 +4,18 @@ import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import useSWR from "swr";
 import { fetcher } from "@/lib/api";
+import type { AuthStatus } from "@/lib/types";
 
-interface AuthStatus {
-  required: boolean;
-  authenticated: boolean;
+export function useAuthStatus() {
+  return useSWR<AuthStatus>("/auth/status", fetcher, { revalidateOnFocus: false });
 }
 
 /** True once we know the visitor may see the app. Redirects to /login otherwise. */
 export function useAuthGate(): boolean {
   const router = useRouter();
-  const { data } = useSWR<AuthStatus>("/auth/status", fetcher, { revalidateOnFocus: false });
+  const { data } = useAuthStatus();
   useEffect(() => {
-    if (data && data.required && !data.authenticated) router.replace("/login");
+    if (data && !data.authenticated) router.replace("/login");
   }, [data, router]);
-  return !!data && (!data.required || data.authenticated);
+  return !!data && data.authenticated;
 }
