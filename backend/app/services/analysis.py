@@ -181,7 +181,7 @@ def apply_scoring(result: Analysis, profile: BusinessProfile) -> None:
     """Replace the model's guessed score with the one computed from its graded criteria."""
     from . import scoring
 
-    computed = scoring.compute([c.model_dump() for c in result.scorecard], profile.icp or {}, result.disqualifier_hit)
+    computed = scoring.compute([c.model_dump() for c in result.scorecard], profile.icp or {}, result.disqualifier_hit, result.prospect_type)
     if computed is None:
         return  # no scorecard (demo or an old-style answer): keep the model's own score
     result.fit_score = computed["score"]
