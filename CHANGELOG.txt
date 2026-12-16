@@ -1,20 +1,8 @@
-Leadscope 0.2.0 (combined). Replaces leadscope-updated.zip and all earlier patches. Apply this one only, on top of the first release.
-
-IMPORTANT FIX
-- frontend/src/app/onboarding/page.tsx: the edit screen crashed ("Application error") in the earlier updated ZIP because of a React hooks mistake. Fixed here.
-
-New
-- Your message template: every first email follows your template (greeting and bullets adapt to each lead; your wording, ask, sign-off and opt-out stay). New "Your outreach" section in the business profile: template, title, WhatsApp, booking link, video link, postal address, and "Pricing and rules".
-- Reply coach: new "Reply coach" tab on every lead. Paste what the client wrote, or ask a question. It gives what they mean, a reply to send, questions to ask, what to say on price (only from your Pricing and rules), next step, and risks. Pasting their reply marks the lead as Replied.
-- Short LinkedIn message version generated for after they accept.
-- Automatic database upgrade on startup (adds the new columns to an existing database).
-
-Modified files (16)
-- backend/app/models.py, schemas.py, main.py, migrate.py (new), routes/coach.py (new)
-- backend/app/services/prompts.py, pipeline.py, analysis.py, apollo.py
-- backend/tests/test_api.py, test_pipeline.py (39 tests)
-- frontend/src/lib/types.ts
-- frontend/src/components/leads/CoachPanel.tsx (new), LeadDrawer.tsx, AddLeadModal.tsx
-- frontend/src/app/onboarding/page.tsx
-
-Carried over from earlier patches: LinkedIn link works through Apollo; fill business details from your website; job-board links are not used as company website; "What to offer" is never empty.
+0.3.0
+- Fit score is now computed by code from a six-criteria scorecard (industry, role, need, size, region, timing), not guessed by the AI.
+- Caps: unknown need max 64, weak need max 49, weak role max 59, matching disqualifier max 25.
+- Confidence shown (high/medium/low) with the reason.
+- Built-in sales playbook added to analysis and Reply coach (consultative selling, objection handling).
+- New "Your own sales lessons" field (Settings > edit business): overrides the playbook.
+- "Was this score right?" buttons on every lead (Too high / About right / Too low + note). The last 8 verdicts guide future analyses.
+- New columns added automatically at startup (playbook_notes, fit_feedback, fit_feedback_note).
