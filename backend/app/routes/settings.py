@@ -2,8 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from .. import security
-from ..db import get_db
+from ..scope import uid_of, user_db
 from ..models import Lead
 from ..schemas import SettingsIn, SettingsOut
 from ..services import pipeline
@@ -25,18 +24,20 @@ def build(db: Session) -> SettingsOut:
         followup_gaps=cfg.followup_gaps,
         invite_check_days=cfg.invite_check_days,
         closeout_days=cfg.closeout_days,
-        auth_required=security.auth_required(),
+        auth_required=True,
+        credits_left=cfg.credits_left,
+        uses_server_key=cfg.uses_server_key,
         demo_mode=not cfg.llm_configured,
     )
 
 
 @router.get("", response_model=SettingsOut)
-def get_settings_route(db: Session = Depends(get_db)):
+def get_settings_route(db: Session = Depends(user_db)):
     return build(db)
 
 
 @router.put("", response_model=SettingsOut)
-def update_settings(body: SettingsIn, db: Session = Depends(get_db)):
+def update_settings(body: SettingsIn, db: Session = Depends(user_db)):
     provider = body.llm_provider if body.llm_provider is not None else effective(db).llm_provider
     if body.llm_provider is not None:
         set_value(db, "llm_provider", body.llm_provider)
@@ -72,7 +73,7 @@ def update_settings(body: SettingsIn, db: Session = Depends(get_db)):
 
 
 @router.post("/test-llm")
-def test_llm(db: Session = Depends(get_db)):
+def test_llm(db: Session = Depends(user_db)):
     cfg = effective(db)
     if not cfg.llm_configured:
         raise HTTPException(422, "Add an AI provider and key first.")
