@@ -7,13 +7,14 @@ import { CopyButton } from "@/components/ui/Misc";
 interface Props {
   title: string;
   hint?: string;
+  note?: string;
   subject?: string;
   body: string;
   onSave: (field: "subject" | "body", value: string) => Promise<void> | void;
 }
 
 /** A message you can tweak in place. Saves when you click away; copy buttons for fast sending. */
-export function DraftEditor({ title, hint, subject, body, onSave }: Props) {
+export function DraftEditor({ title, hint, note, subject, body, onSave }: Props) {
   const [subj, setSubj] = useState(subject ?? "");
   const [text, setText] = useState(body);
   const [saved, setSaved] = useState(false);
@@ -41,6 +42,7 @@ export function DraftEditor({ title, hint, subject, body, onSave }: Props) {
           <CopyButton text={text} label={subject ? "Body" : "Copy"} />
         </div>
       </div>
+      {note && <p className="border-b border-line bg-amber-50 px-3 py-1.5 text-xs text-amber-900">{note}</p>}
       {subject !== undefined && subject !== "" && (
         <input
           value={subj}
