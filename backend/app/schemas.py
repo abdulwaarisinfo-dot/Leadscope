@@ -41,6 +41,7 @@ class ProfileIn(BaseModel):
     video_url: str = ""
     postal_address: str = ""
     pricing_notes: str = ""
+    playbook_notes: str = ""
 
 
 class ProfileOut(ProfileIn):
@@ -91,11 +92,41 @@ class FollowUp(BaseModel):
     body: str = ""
 
 
+class Criterion(BaseModel):
+    """One graded line of the fit scorecard. The model grades; the app computes the score from the grades."""
+
+    key: str = ""
+    label: str = ""
+    level: Literal["strong", "partial", "weak", "unknown"] = "unknown"
+    note: str = ""
+    weight: int = 0
+
+    @field_validator("level", mode="before")
+    @classmethod
+    def _coerce_level(cls, v):
+        v = str(v or "").strip().lower()
+        return v if v in ("strong", "partial", "weak", "unknown") else "unknown"
+
+    @field_validator("key", mode="before")
+    @classmethod
+    def _norm_key(cls, v):
+        return str(v or "").strip().lower()
+
+    @field_validator("note", "label", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return "" if v is None else str(v).strip()
+
+
 class Analysis(BaseModel):
     extracted: Extracted = Extracted()
     summary: str = ""
     fit_score: int = 0
     fit_label: Literal["strong", "possible", "weak"] = "possible"
+    scorecard: list[Criterion] = []
+    disqualifier_hit: str = ""
+    confidence: Literal["high", "medium", "low", ""] = ""
+    score_notes: list[str] = []
     why_fit: str = ""
     pros: list[str] = []
     cons: list[str] = []
@@ -203,6 +234,8 @@ class LeadOut(BaseModel):
     analysis: Analysis | None = None
     analysis_status: str = "none"
     analysis_error: str = ""
+    fit_feedback: str = ""
+    fit_feedback_note: str = ""
     stage: str = "new"
     next_action: str | None = None
     next_action_label: str = ""
@@ -237,6 +270,11 @@ class ActionIn(BaseModel):
         "reopen",
     ]
     days: int | None = Field(default=None, ge=1, le=60)
+
+
+class FitFeedbackIn(BaseModel):
+    verdict: Literal["high", "right", "low", ""]
+    note: str = Field(default="", max_length=600)
 
 
 class ImportResult(BaseModel):
