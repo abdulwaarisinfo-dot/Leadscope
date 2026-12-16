@@ -2,14 +2,17 @@ import io
 from datetime import timedelta
 
 import pytest
+from fastapi.testclient import TestClient
+from sqlalchemy import func, select
 
 from app.config import get_settings
 from app.db import SessionLocal
-from app.models import KV, Lead, utcnow
+from app.main import app
+from app.models import KV, Lead, User, utcnow
 from app.services import apollo, website
 from app.services.llm import LLMError
 
-from .conftest import PROFILE_TEXT
+from .conftest import PROFILE_TEXT, make_client
 
 
 def add_lead(client, **extra):
@@ -163,7 +166,7 @@ def test_settings_mask_and_encrypt_keys(client):
     s = configure_ai(client)
     assert s["llm_configured"] and s["llm_key_hint"] == "••••1234" and not s["demo_mode"]
     with SessionLocal() as db:
-        row = db.get(KV, "openai_api_key")
+        row = db.scalars(select(KV).where(KV.key.like("u%:openai_api_key"))).first()
         assert row.secret and "sk-test" not in row.value
     assert "sk-test" not in client.get("/api/settings").text
 
@@ -289,16 +292,118 @@ def test_profile_onboarding_demo_and_save(client, monkeypatch):
 # ---------- Auth ----------
 
 
-def test_auth_gate(client, monkeypatch):
-    monkeypatch.setattr(get_settings(), "app_password", "s3cret")
-    assert client.get("/api/auth/status").json() == {"required": True, "authenticated": False}
-    assert client.get("/api/leads").status_code == 401
-    assert client.get("/api/health").status_code == 200
-    assert client.post("/api/auth/login", json={"password": "wrong"}).status_code == 401
-    assert client.post("/api/auth/login", json={"password": "s3cret"}).status_code == 200
-    assert client.get("/api/leads").status_code == 200
+def test_signup_login_logout_and_gate(anon):
+    assert anon.get("/api/leads").status_code == 401
+    st = anon.get("/api/auth/status").json()
+    assert st["authenticated"] is False and st["first_user"] is True and st["needs_setup_code"] is False
+    assert anon.post("/api/auth/signup", json={"email": "nope", "password": "longenough1"}).status_code == 422
+    assert anon.post("/api/auth/signup", json={"email": "a@b.co", "password": "short"}).status_code == 422
+    r = anon.post("/api/auth/signup", json={"name": "Ana", "email": "  Ana@Example.com ", "password": "longenough1"})
+    assert r.status_code == 200 and r.json()["user"]["email"] == "ana@example.com" and r.json()["user"]["is_admin"] is True
+    assert anon.get("/api/leads").status_code == 200
+    anon.post("/api/auth/logout")
+    assert anon.get("/api/leads").status_code == 401
+    assert anon.post("/api/auth/login", json={"email": "ana@example.com", "password": "wrong-pass"}).status_code == 401
+    assert anon.post("/api/auth/login", json={"email": "nobody@example.com", "password": "longenough1"}).status_code == 401
+    assert anon.post("/api/auth/login", json={"email": "ANA@example.com", "password": "longenough1"}).status_code == 200
+    assert anon.get("/api/leads").status_code == 200
+    assert anon.post("/api/auth/signup", json={"email": "ana@example.com", "password": "longenough1"}).status_code == 409
+
+
+def test_second_account_is_not_admin_and_signup_can_be_closed(client, monkeypatch):
+    other = make_client()
+    assert other.get("/api/auth/me").json()["is_admin"] is False
+    monkeypatch.setattr(get_settings(), "signup_open", False)
+    with TestClient(app) as c:
+        assert c.post("/api/auth/signup", json={"email": "late@example.com", "password": "longenough1"}).status_code == 403
+
+
+def test_login_is_throttled(anon):
+    anon.post("/api/auth/signup", json={"email": "a@b.co", "password": "longenough1"})
+    anon.post("/api/auth/logout")
+    codes = [anon.post("/api/auth/login", json={"email": "a@b.co", "password": "bad-password"}).status_code for _ in range(10)]
+    assert codes[:8] == [401] * 8 and codes[-1] == 429
+
+
+def test_change_password_and_delete_account(client):
+    assert client.put("/api/auth/password", json={"current_password": "nope-nope", "new_password": "brand-new-pass"}).status_code == 401
+    assert client.put("/api/auth/password", json={"current_password": "correct-horse-1", "new_password": "brand-new-pass"}).status_code == 200
     client.post("/api/auth/logout")
+    assert client.post("/api/auth/login", json={"email": "owner@example.com", "password": "correct-horse-1"}).status_code == 401
+    assert client.post("/api/auth/login", json={"email": "owner@example.com", "password": "brand-new-pass"}).status_code == 200
+    add_lead(client)
+    assert client.request("DELETE", "/api/auth/account", json={"password": "wrong"}).status_code == 401
+    assert client.request("DELETE", "/api/auth/account", json={"password": "brand-new-pass"}).status_code == 204
     assert client.get("/api/leads").status_code == 401
+    with SessionLocal() as db:
+        assert db.scalar(select(func.count()).select_from(Lead)) == 0 and db.scalar(select(func.count()).select_from(User)) == 0
+
+
+def test_accounts_cannot_see_or_touch_each_others_data(client, monkeypatch):
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: GOOD)
+    mine = add_lead(client)
+    client.put("/api/profile", json={"business_name": "Mine Ltd", "onboarded": True})
+    client.put("/api/settings", json={"llm_provider": "openai", "llm_api_key": "sk-mine-1234"})
+    other = make_client()
+    assert other.get("/api/leads").json() == []
+    assert other.get("/api/queue").json()["counts"]["due"] == 0
+    assert other.get("/api/profile").json()["business_name"] == "" and other.get("/api/profile").json()["onboarded"] is False
+    s = other.get("/api/settings").json()
+    assert s["llm_configured"] is False and s["llm_key_hint"] == ""
+    lid = mine["id"]
+    assert other.get(f"/api/leads/{lid}").status_code == 404
+    assert other.patch(f"/api/leads/{lid}", json={"notes": "hacked"}).status_code == 404
+    assert other.delete(f"/api/leads/{lid}").status_code == 404
+    assert other.post(f"/api/leads/{lid}/coach", json={"message": "hello there"}).status_code == 404
+    assert other.get(f"/api/leads/{lid}/coach").status_code == 404
+    assert other.post(f"/api/leads/{lid}/actions", json={"action": "invite_sent"}).status_code == 404
+    assert other.put(f"/api/leads/{lid}/fit-feedback", json={"verdict": "high"}).status_code == 404
+    assert mine["full_name"] not in other.get("/api/leads/export.csv").text
+    # the same person can be a lead for both accounts without being flagged as a duplicate
+    again = add_lead(other)
+    assert again["id"] != lid and len(other.get("/api/leads").json()) == 1 and len(client.get("/api/leads").json()) == 1
+    other.put("/api/profile", json={"business_name": "Theirs Ltd"})
+    assert client.get("/api/profile").json()["business_name"] == "Mine Ltd"
+
+
+def test_first_signup_adopts_data_from_before_accounts(anon, monkeypatch):
+    from app.models import BusinessProfile, utcnow
+
+    with SessionLocal() as db:
+        db.add(BusinessProfile(id=1, user_id=0, business_name="Old Co", onboarded=True, icp={}, services=[]))
+        db.add(Lead(user_id=0, full_name="Old Lead", profile_text="x", analysis_status="done"))
+        db.add(KV(key="apollo_api_key", value="plain", secret=False))
+        db.commit()
+    monkeypatch.setattr(get_settings(), "app_password", "s3cret")
+    assert anon.get("/api/auth/status").json()["needs_setup_code"] is True
+    assert anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1"}).status_code == 403
+    assert anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1", "setup_code": "wrong"}).status_code == 403
+    r = anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1", "setup_code": "s3cret"})
+    assert r.status_code == 200
+    assert anon.get("/api/profile").json()["business_name"] == "Old Co"
+    assert [l["full_name"] for l in anon.get("/api/leads").json()] == ["Old Lead"]
+    with SessionLocal() as db:
+        assert db.get(KV, "apollo_api_key") is None and db.get(KV, f"u{r.json()['user']['id']}:apollo_api_key") is not None
+
+
+def test_server_key_is_for_admin_and_free_credits_only(client, monkeypatch):
+    monkeypatch.setattr(get_settings(), "openai_api_key", "sk-server")
+    monkeypatch.setattr(get_settings(), "free_credits", 2)
+    assert client.get("/api/settings").json()["llm_configured"] is True  # the first account is the owner
+    calls = []
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: calls.append(1) or GOOD)
+    other = make_client()
+    s = other.get("/api/settings").json()
+    assert s["llm_configured"] is True and s["credits_left"] == 2 and s["uses_server_key"] is True
+    add_lead(other)
+    add_lead(other, linkedin_url="https://linkedin.com/in/second-one")
+    assert other.get("/api/settings").json()["credits_left"] == 0 and other.get("/api/settings").json()["llm_configured"] is False
+    assert add_lead(other, linkedin_url="https://linkedin.com/in/third-one")["analysis"]["demo"] is True
+    assert len(calls) == 2
+    other.put("/api/settings", json={"llm_provider": "openai", "llm_api_key": "sk-own"})
+    assert other.get("/api/settings").json()["llm_configured"] is True and other.get("/api/settings").json()["credits_left"] == 0
+    monkeypatch.setattr(get_settings(), "free_credits", 0)
+    assert client.get("/api/settings").json()["credits_left"] is None  # the owner is never limited
 
 
 def test_url_only_lead_is_filled_from_apollo(client, monkeypatch):
@@ -527,3 +632,40 @@ def test_accept_then_message_gets_a_wait_note(client, monkeypatch):
     d = client.post(f"/api/leads/{lead['id']}/actions", json={"action": "accepted"}).json()
     msg = [x for x in d["drafts"] if x["key"] == "message"][0]
     assert "Wait a few hours" in msg["note"]
+
+
+def test_onboarding_reads_every_source_it_can_and_says_what_it_could_not(client, monkeypatch):
+    configure_ai(client)
+    seen = {}
+    biz = {"business_name": "Flintel", "sender_name": "Hamza Ali", "sender_title": "Product Builder", "what_we_do": "We build AI assistants.",
+           "services": ["AI chatbots", "ai chatbots", "Voice agents"], "icp": {"industries": ["Clinics"], "roles": ["Owner"], "company_size": "5 to 50", "regions": [], "pains": [], "disqualifiers": []},
+           "suggestions": {"services": ["WhatsApp bots", "whatsapp bots", " CRM setup "], "industries": ["Real estate"], "roles": [], "regions": [], "pains": ["Missed calls"], "disqualifiers": []}}
+
+    def fake(cfg, system, user):
+        seen["user"] = user
+        return biz
+
+    monkeypatch.setattr("app.services.analysis.generate_json", fake)
+    monkeypatch.setattr("app.services.analysis.read_company_site", lambda url: website.SiteSnapshot(url="https://flintel.example", title="Flintel", description="AI", text="We build AI assistants for clinics."))
+
+    def upwork_blocked(url, limit=6000):
+        raise website.WebsiteError("The site answered with an error (403).")
+
+    monkeypatch.setattr("app.services.analysis.read_single_page", upwork_blocked)
+    r = client.post("/api/profile/analyze", json={"website_url": "flintel.example", "upwork_url": "https://www.upwork.com/freelancers/~abc", "linkedin_url": "https://linkedin.com/in/hamza", "description": "I run Flintel."})
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["read"] == ["Your website", "What you pasted"]
+    assert any("Upwork does not let tools read" in n for n in d["notes"]) and any("LinkedIn does not allow" in n for n in d["notes"])
+    assert d["profile"]["sender_name"] == "Hamza Ali" and d["profile"]["services"] == ["AI chatbots", "Voice agents"]
+    assert d["suggestions"]["services"] == ["WhatsApp bots", "CRM setup"] and d["suggestions"]["pains"] == ["Missed calls"]
+    assert "We build AI assistants for clinics." in seen["user"] and "I run Flintel." in seen["user"]
+
+    # a link that cannot be read and no pasted text is a clear error, not a silent empty profile
+    r2 = client.post("/api/profile/analyze", json={"upwork_url": "https://www.upwork.com/freelancers/~abc"})
+    assert r2.status_code == 422 and "Upwork" in r2.json()["detail"]
+    # LinkedIn goes through Apollo only when the account has an Apollo key
+    client.put("/api/settings", json={"apollo_api_key": "ap-key"})
+    monkeypatch.setattr("app.services.analysis.match_person", lambda key, **k: apollo.ApolloResult(name="Hamza Ali", title="Founder", company="Flintel", headline="Building AI assistants"))
+    r3 = client.post("/api/profile/analyze", json={"linkedin_url": "https://linkedin.com/in/hamza"})
+    assert r3.status_code == 200 and r3.json()["read"] == ["LinkedIn profile"] and "Building AI assistants" in seen["user"]
