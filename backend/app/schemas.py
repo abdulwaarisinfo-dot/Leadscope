@@ -51,13 +51,26 @@ class ProfileOut(ProfileIn):
 
 class ProfileAnalyzeIn(BaseModel):
     website_url: str = ""
-    description: str = ""
+    linkedin_url: str = ""
+    upwork_url: str = ""
+    description: str = ""  # anything the founder pasted: LinkedIn About, Upwork overview, a short bio
+
+
+class Suggestions(BaseModel):
+    services: list[str] = []
+    industries: list[str] = []
+    roles: list[str] = []
+    regions: list[str] = []
+    pains: list[str] = []
+    disqualifiers: list[str] = []
 
 
 class ProfileAnalyzeOut(BaseModel):
     profile: ProfileIn
     demo: bool = False
     notes: list[str] = []
+    read: list[str] = []  # which sources were actually read, e.g. "Your website", "Upwork profile"
+    suggestions: Suggestions = Suggestions()
 
 
 # ---------- AI analysis (also the JSON contract with the model) ----------
@@ -312,8 +325,10 @@ class SettingsOut(BaseModel):
     followup_gaps: list[int] = [3, 5, 7]
     invite_check_days: int = 7
     closeout_days: int = 7
-    auth_required: bool = False
+    auth_required: bool = True
     demo_mode: bool = True
+    credits_left: int | None = None
+    uses_server_key: bool = False
 
 
 class SettingsIn(BaseModel):
@@ -338,7 +353,31 @@ class SettingsIn(BaseModel):
 
 
 class LoginIn(BaseModel):
-    password: str
+    email: str = Field(max_length=320)
+    password: str = Field(max_length=200)
+
+
+class SignupIn(BaseModel):
+    name: str = Field(default="", max_length=200)
+    email: str = Field(max_length=320)
+    password: str = Field(min_length=8, max_length=200)
+    setup_code: str = Field(default="", max_length=200)
+
+
+class PasswordIn(BaseModel):
+    current_password: str = Field(max_length=200)
+    new_password: str = Field(min_length=8, max_length=200)
+
+
+class DeleteAccountIn(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    name: str = ""
+    is_admin: bool = False
 
 
 # ---------- Reply coach ----------
