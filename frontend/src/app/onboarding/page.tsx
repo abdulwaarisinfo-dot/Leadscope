@@ -30,6 +30,7 @@ const EMPTY: Profile = {
   video_url: "",
   postal_address: "",
   pricing_notes: "",
+  playbook_notes: "",
 };
 
 const EXAMPLE_TEMPLATE = `Hi Dr. [Last name],
@@ -65,6 +66,7 @@ const keepMine = (p: Profile) => ({
   video_url: p.video_url,
   postal_address: p.postal_address,
   pricing_notes: p.pricing_notes,
+  playbook_notes: p.playbook_notes,
 });
 
 const PROGRESS = ["Reading your website…", "Understanding what you offer…", "Sketching your ideal customer…"];
@@ -298,6 +300,9 @@ export default function OnboardingPage() {
               </div>
               <Field label="Postal address" hint="Only if you write to people in the US. Leave empty otherwise.">
                 <Input value={profile.postal_address} onChange={(e) => set("postal_address", e.target.value)} />
+              </Field>
+              <Field label="Your own sales lessons" hint="What you have learned works and does not work with your buyers. These override the built-in sales playbook. For example: which channel they answer on, what they object to, who really decides.">
+                <Textarea autoGrow minRows={4} value={profile.playbook_notes} onChange={(e) => set("playbook_notes", e.target.value)} placeholder={"Clinic owners reply fastest on WhatsApp.\nReceptionists block emails, so ask for the owner.\nNever lead with price."} />
               </Field>
               <Field label="Pricing and rules" hint="What the reply coach may say about price, discounts, timelines and what you will not do. If this is empty, the coach will not name any price.">
                 <Textarea autoGrow minRows={4} value={profile.pricing_notes} onChange={(e) => set("pricing_notes", e.target.value)} placeholder={"Free pilot for 2 weeks.\nAfter that: …\nNever discount more than …"} />
