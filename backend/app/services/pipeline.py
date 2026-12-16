@@ -208,7 +208,7 @@ def drafts_for(lead: Lead) -> list[Draft]:
             out.append(Draft(key="invite", title="LinkedIn request note", body=note))
         return out
     if lead.next_action == "send_message":
-        return [Draft(key="message", title="LinkedIn message", body=first.get("body", ""))]
+        return [Draft(key="message", title="LinkedIn message", body=a.get("linkedin_message") or first.get("body", ""))]
     if lead.next_action == "follow_up":
         fus = a.get("follow_ups") or []
         i = lead.followups_sent
