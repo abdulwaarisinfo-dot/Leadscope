@@ -1,16 +1,10 @@
-Leadscope 0.1.0 (initial release, all files new)
+Leadscope 0.1.4 (combined). Replaces patches 0.1.1 to 0.1.4. Apply this one only, on top of the first release.
 
-Backend (FastAPI)
-- Leads, business profile, activity log, encrypted settings
-- AI analysis (OpenAI or Anthropic) with demo-mode fallback
-- Apollo email lookup, CSV import and export
-- Derived pipeline stages, next actions, Today queue
-- Safe website reader (blocks private addresses), signed-cookie login
-- 30 tests
-
-Frontend (Next.js)
-- Onboarding, Today queue, Leads table, lead drawer, Settings
-- Add lead by paste, CSV import, keyboard shortcuts (A, /, Esc, Ctrl+Enter)
-
-Packaging
-- Dockerfiles, docker-compose.yml, .env.example, README.md
+Modified files (8):
+- frontend/src/components/leads/AddLeadModal.tsx: LinkedIn link is the main field; other details under "More details (optional)". Link-only needs an Apollo key; otherwise asks for profile text.
+- frontend/src/components/leads/LeadDrawer.tsx: clear message when "What to offer" is empty.
+- frontend/src/app/onboarding/page.tsx: "Fill everything from your website" box on the edit screen.
+- backend/app/services/apollo.py: reads name, headline, location, industry, company description and size.
+- backend/app/services/analysis.py: Apollo match fills name, title, company, website, location even with no email; link-only leads analyzed from Apollo details; clear failure message when nothing to analyze; job-board and social links are not used as the company website.
+- backend/app/services/prompts.py: "what to offer" is never empty.
+- backend/tests/test_pipeline.py, backend/tests/test_api.py: 4 new tests (34 total).
