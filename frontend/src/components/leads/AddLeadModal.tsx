@@ -1,6 +1,5 @@
 "use client";
 
-import { ClipboardPaste } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox, Field, Input, Textarea } from "@/components/ui/Fields";
@@ -29,7 +28,11 @@ export function AddLeadModal({ open, onClose, onCreated, onOpenExisting }: { ope
     setExistingId(null);
     onClose();
   };
-  const canSubmit = form.profile_text.trim().length >= 15 || form.linkedin_url.trim().length > 10;
+  const apolloOn = enrich && !!settings?.apollo_configured && !form.email;
+  const hasText = form.profile_text.trim().length >= 40;
+  const urlOnly = !hasText && form.linkedin_url.trim().length > 10;
+  // A bare URL gives the AI nothing to read (LinkedIn cannot be fetched). Only Apollo can fill that gap.
+  const canSubmit = hasText || (urlOnly && apolloOn);
 
   const submit = async () => {
     if (!canSubmit || busy) return;
@@ -61,7 +64,7 @@ export function AddLeadModal({ open, onClose, onCreated, onOpenExisting }: { ope
       onClose={close}
       wide
       title="Add a lead"
-      description="Paste what you see on their LinkedIn profile. We handle the rest."
+      description="Paste a LinkedIn link. We handle the rest."
       footer={
         <>
           <span className="mr-auto hidden items-center gap-1 text-xs text-ink3 sm:flex">
@@ -78,30 +81,37 @@ export function AddLeadModal({ open, onClose, onCreated, onOpenExisting }: { ope
       }
     >
       <div onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && submit()} className="space-y-4">
-        <Field label="Profile text" hint="Open their profile, press Ctrl/⌘ + A, then Ctrl/⌘ + C, and paste here. Extra page noise is fine.">
-          <div className="relative">
-            <Textarea autoFocus minRows={8} value={form.profile_text} onChange={(e) => set("profile_text", e.target.value)} placeholder="Sara Khan&#10;Head of Operations at Brightline Dental&#10;Lahore, Pakistan&#10;About: …" className="max-h-72 overflow-y-auto" />
-            {!form.profile_text && <ClipboardPaste className="pointer-events-none absolute bottom-3 right-3 h-5 w-5 text-line2" aria-hidden />}
-          </div>
-        </Field>
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field label="LinkedIn URL" hint="Optional, but needed to look up their email.">
-            <Input value={form.linkedin_url} onChange={(e) => set("linkedin_url", e.target.value)} placeholder="linkedin.com/in/…" />
-          </Field>
-          <Field label="Company website" hint="Optional. We try to find it ourselves.">
-            <Input value={form.company_website} onChange={(e) => set("company_website", e.target.value)} placeholder="company.com" />
-          </Field>
-        </div>
-        <Field label="Email" hint="Only if you already have it.">
-          <Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="name@company.com" />
+        <Field label="LinkedIn profile link" hint={settings?.apollo_configured ? "This is enough. We look up their name, role, company and email, then research the company." : undefined}>
+          <Input autoFocus value={form.linkedin_url} onChange={(e) => set("linkedin_url", e.target.value)} placeholder="linkedin.com/in/…" />
         </Field>
         <Checkbox
-          checked={enrich && !!settings?.apollo_configured && !form.email}
+          checked={apolloOn}
           disabled={!settings?.apollo_configured || !!form.email}
           onChange={setEnrich}
-          label="Look up their work email with Apollo"
-          hint={settings?.apollo_configured ? "Uses one Apollo credit when a match is found." : "Add your Apollo key in Settings to turn this on."}
+          label="Look people up with Apollo"
+          hint={settings?.apollo_configured ? "Fills name, role, company and work email. Uses one Apollo credit when a match is found." : "Add your Apollo key in Settings so a link alone is enough."}
         />
+        <details className="group rounded-xl border border-line" open={!!form.profile_text || !settings?.apollo_configured}>
+          <summary className="cursor-pointer select-none px-3.5 py-2.5 text-sm font-medium text-ink2 hover:text-ink">More details (optional, makes the result sharper)</summary>
+          <div className="space-y-4 border-t border-line px-3.5 py-3.5">
+            <Field label="Profile text" hint="Open their profile, press Ctrl/⌘ + A, then Ctrl/⌘ + C, and paste here. Extra page noise is fine.">
+              <Textarea minRows={6} value={form.profile_text} onChange={(e) => set("profile_text", e.target.value)} placeholder="Paste the profile here…" className="max-h-64 overflow-y-auto" />
+            </Field>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Company website" hint="We try to find it ourselves.">
+                <Input value={form.company_website} onChange={(e) => set("company_website", e.target.value)} placeholder="company.com" />
+              </Field>
+              <Field label="Email" hint="Only if you already have it.">
+                <Input type="email" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="name@company.com" />
+              </Field>
+            </div>
+          </div>
+        </details>
+        {urlOnly && !apolloOn && (
+          <div role="status" className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 ring-1 ring-inset ring-amber-200">
+            LinkedIn does not let tools read profiles, so a link alone needs Apollo. Add your Apollo key in Settings, or paste the profile text under More details.
+          </div>
+        )}
         {error && (
           <div role="alert" className="flex items-center justify-between gap-3 rounded-xl bg-red-50 px-3.5 py-2.5 text-sm text-red-900 ring-1 ring-inset ring-red-200">
             <span>{error}</span>
