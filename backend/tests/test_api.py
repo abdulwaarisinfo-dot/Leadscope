@@ -427,3 +427,61 @@ def test_coach_failure_saves_nothing(client, monkeypatch):
     assert r.status_code == 502 and "quota" in r.json()["detail"]
     assert client.get(f"/api/leads/{lead['id']}/coach").json() == []
     assert client.get(f"/api/leads/{lead['id']}").json()["stage"] != "replied"
+
+
+# ---------- scorecard, feedback and calibration ----------
+
+SCORECARD = [
+    {"key": "industry", "level": "strong", "note": "Dental group"},
+    {"key": "role", "level": "strong", "note": "Head of Operations"},
+    {"key": "need", "level": "strong", "note": "Says missed calls are a problem"},
+    {"key": "size", "level": "partial", "note": "Four clinics"},
+    {"key": "region", "level": "strong", "note": "Lahore"},
+    {"key": "timing", "level": "unknown", "note": ""},
+]
+
+
+def _icp_profile(client):
+    client.put("/api/profile", json={"business_name": "Acme", "onboarded": True, "icp": {
+        "industries": ["dental clinics"], "roles": ["operations manager"], "company_size": "5 to 50", "regions": ["Pakistan"], "pains": [], "disqualifiers": []}})
+    client.put("/api/settings", json={"llm_provider": "openai", "llm_api_key": "sk-test"})
+
+
+def test_score_is_computed_from_the_scorecard_not_the_models_guess(client, monkeypatch):
+    _icp_profile(client)
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: {**GOOD, "fit_score": 99, "scorecard": SCORECARD})
+    lead = add_lead(client)
+    a = client.get(f"/api/leads/{lead['id']}").json()["analysis"]
+    assert a["fit_score"] != 99 and a["fit_score"] == 89 and a["fit_label"] == "strong"
+    assert a["confidence"] == "high" and [r["key"] for r in a["scorecard"]][:2] == ["industry", "role"] and a["scorecard"][2]["label"] == "Real need"
+
+
+def test_feedback_is_saved_and_used_as_calibration_for_the_next_lead(client, monkeypatch):
+    _icp_profile(client)
+    seen = []
+
+    def fake(cfg, system, user):
+        seen.append(user)
+        return {**GOOD, "scorecard": SCORECARD}
+
+    monkeypatch.setattr("app.services.analysis.generate_json", fake)
+    first = add_lead(client)
+    r = client.put(f"/api/leads/{first['id']}/fit-feedback", json={"verdict": "high", "note": "Owner-run clinics only, not groups"})
+    assert r.status_code == 200 and r.json()["fit_feedback"] == "high"
+    assert "(none yet)" in seen[0]
+    add_lead(client, linkedin_url="https://linkedin.com/in/second-person")
+    assert "scored TOO HIGH" in seen[1] and "Owner-run clinics only" in seen[1]
+    assert client.put(f"/api/leads/{first['id']}/fit-feedback", json={"verdict": ""}).json()["fit_feedback"] == ""
+    assert client.put(f"/api/leads/{first['id']}/fit-feedback", json={"verdict": "nonsense"}).status_code == 422
+
+
+def test_playbook_notes_reach_both_prompts(client, monkeypatch):
+    _icp_profile(client)
+    client.put("/api/profile", json={"playbook_notes": "Clinic owners reply fastest on WhatsApp.", "onboarded": True})
+    seen = {}
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda c, s, u: seen.update(a=(s, u)) or {**GOOD, "scorecard": SCORECARD})
+    lead = add_lead(client)
+    assert "Clinic owners reply fastest on WhatsApp." in seen["a"][1] and "SALES PLAYBOOK" in seen["a"][1]
+    monkeypatch.setattr("app.routes.coach.generate_json", lambda c, s, u: seen.update(c=(s, u)) or COACH_OK)
+    client.post(f"/api/leads/{lead['id']}/coach", json={"message": "How much?"})
+    assert "Clinic owners reply fastest on WhatsApp." in seen["c"][1] and "HANDLING REPLIES" in seen["c"][0]
