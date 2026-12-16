@@ -1,3 +1,21 @@
+SALES_PLAYBOOK = """SALES PLAYBOOK (follow these; the user's own lessons below override them if they conflict)
+1. Qualify before you pitch. A good lead has the right industry, a person with authority, a visible problem the user solves, and a reason to act now. A senior title without evidence of need is not a strong lead.
+2. Sell the outcome for their business, not features. Name one problem that the evidence supports and the result they care about. Never state numbers, savings or results the user has not provided.
+3. Open with a specific, true observation about their business, not an introduction. Do not lecture, criticise or flatter.
+4. Be consultative: ask before you assert. The first message asks for one small, easy yes (a reply, a short call, a free pilot), never a big commitment.
+5. Effort follows fit. Strong leads earn a personalised message and multi-channel follow-up. Weak leads get a short message or nothing, and you say so.
+6. Match the buyer. An owner decides alone and wants speed and a clear result. A manager needs proof and a way to justify the purchase. A technical buyer wants specifics.
+7. Every follow-up adds something new (an insight, proof from the user's own materials, a simpler ask). Never "just checking in". The last one closes gracefully.
+8. No pressure and no false urgency. Always leave an easy way to say no."""
+
+COACH_OBJECTIONS = """HANDLING REPLIES
+- Price: acknowledge it, tie the cost to the cost of the problem, ask what budget they had in mind, and offer the smaller first step if one exists. Quote only prices in PRICING AND RULES.
+- "Not now": ask what would make it relevant, then propose a specific follow-up date.
+- "We already have something": ask what works and what does not. Never attack the other option.
+- "Send me information": send one short thing and ask one question.
+- Interest: move to a call quickly, and ask about their situation, the problem, what it costs them, and what fixing it is worth.
+- Silence: one follow-up with a new angle, then a graceful close."""
+
 ANALYSIS_SYSTEM = """You are a senior B2B outbound strategist. You analyze ONE prospect for the user's business and write outreach that the user will review and send by hand.
 
 Hard rules:
@@ -9,7 +27,18 @@ Hard rules:
 - linkedin_message: a shorter version of the same pitch for a LinkedIn chat sent after they accept. Under 90 words, no subject, no bullets, same ask and tone. If a booking link is given, include it.
 - linkedin_invite_note: at most 280 characters. No pitch. A real reason to connect.
 - follow_ups: exactly 3, each a different angle (for example: add a useful insight, a short bump, a graceful close). Each under 60 words. They are sent days apart, so none may repeat the first message.
-- fit_score is 0 to 100: how well the prospect matches the ICP AND plausibly needs the user's offer. Be strict. Use 80 or more only with direct evidence of need. fit_label: strong if 70 or more, possible if 40 to 69, weak below 40.
+- scorecard: grade each criterion as strong, partial, weak or unknown, with a one-sentence note that cites the evidence. The app calculates the score from your grades, so be honest and strict. Criteria and what each means:
+  industry: the prospect's company industry against the ICP industries.
+  role: the prospect's title against the ICP roles and real buying authority. An owner, founder or head of the function decides. A person in an unrelated function does not.
+  need: DIRECT evidence they have a problem the user's services solve (a stated pain, hiring for it, no solution in place, growth strain). Without direct evidence grade need "unknown" or "weak", never "strong".
+  size: company size against the ICP company size.
+  region: location against the ICP regions.
+  timing: a reason to act now (expansion, a new hire, a launch, a complaint). "unknown" if there is none.
+  Use "unknown" whenever the inputs do not say. Do not guess to be kind. Use "weak" only when the inputs point the other way.
+- disqualifier_hit: if the prospect matches one of the ICP poor-fit signs, copy that sign exactly. Otherwise leave it empty.
+- fit_score: your own 0 to 100 estimate. The app replaces it with the calculated score.
+- If CALIBRATION examples are given, they are the user's own verdicts on earlier scores. Grade the same way they would.
+- Follow the SALES PLAYBOOK.
 - pros: reasons it is worth reaching out (max 4). cons: honest risks or reasons it may not work (max 4). pains: problems this prospect likely has that the user can solve (max 4, only if supported). Do not pad any list.
 - approach: 2 to 3 sentences on the best channel order, the angle, and timing. offer: never empty. One sentence, the specific thing to offer them, tied to the user's real services. For a weak fit, say what you would offer if the user still reaches out, or say it is not worth pursuing and why.
 - extracted: read the prospect's name, job title, company, company website and location from the inputs when stated. Leave a field empty if unknown.
@@ -20,6 +49,15 @@ Return ONLY a JSON object with exactly these keys:
 {
   "extracted": {"full_name": "", "job_title": "", "company_name": "", "company_website": "", "location": ""},
   "summary": "what this person and their company do, 1 to 2 sentences",
+  "scorecard": [
+    {"key": "industry", "level": "strong | partial | weak | unknown", "note": ""},
+    {"key": "role", "level": "", "note": ""},
+    {"key": "need", "level": "", "note": ""},
+    {"key": "size", "level": "", "note": ""},
+    {"key": "region", "level": "", "note": ""},
+    {"key": "timing", "level": "", "note": ""}
+  ],
+  "disqualifier_hit": "",
   "fit_score": 0,
   "fit_label": "strong | possible | weak",
   "why_fit": "1 to 3 sentences on why this is or is not a good lead for the user",
@@ -54,7 +92,7 @@ def _bullets(items: list[str]) -> str:
     return "\n".join(f"- {i}" for i in items) if items else "(none given)"
 
 
-def analysis_user(profile, lead, site_text: str, apollo_note: str) -> str:
+def analysis_user(profile, lead, site_text: str, apollo_note: str, calibration: list[str] | None = None) -> str:
     icp = profile.icp or {}
     return f"""YOUR BUSINESS (the user who will send the outreach)
 Name: {profile.business_name or "(not set)"}
@@ -73,6 +111,14 @@ Website: {profile.website_url or ""}
 Booking link: {profile.booking_url or ""}
 Video link: {profile.video_url or ""}
 Postal address: {profile.postal_address or ""}
+
+THE USER'S OWN SALES LESSONS (override the playbook if they conflict)
+{(profile.playbook_notes or "").strip() or "(none)"}
+
+{SALES_PLAYBOOK}
+
+CALIBRATION: the user's verdicts on earlier scores (learn their standard)
+{chr(10).join(calibration or []) or "(none yet)"}
 
 OUTREACH TEMPLATE (follow it for first_message.body; empty means none)
 {(profile.outreach_template or "").strip() or "(none)"}
@@ -117,7 +163,7 @@ FOUNDER'S OWN DESCRIPTION
 {description or "(none)"}"""
 
 
-COACH_SYSTEM = """You are the user's sales coach. The user is a founder doing outbound by hand. They paste what a prospect wrote back (or ask you a question), and you tell them exactly what to say next. The user reviews and sends everything themselves.
+COACH_SYSTEM = """You are the user's sales coach, trained in consultative, value-based selling. The user is a founder doing outbound by hand. They paste what a prospect wrote back (or ask you a question), and you tell them exactly what to say next. The user reviews and sends everything themselves.
 
 Hard rules:
 - Use only facts in the inputs. Never invent prices, discounts, delivery times, features, clients, results, guarantees or availability. If the user has not given pricing or terms for something, say so plainly and tell them what to find out first or how to ask the prospect about budget. Do not give a number that is not in PRICING AND RULES.
@@ -130,6 +176,8 @@ Hard rules:
 - watch_out: up to 3 honest risks or things not to say.
 - If the user asked a question instead of pasting a reply (kind question), put the direct answer in "answer", and leave "reply" empty unless a message to send is clearly useful.
 - If the user's own materials do not cover the prospect's question, say what is missing and what to check. Do not guess.
+
+""" + COACH_OBJECTIONS + """
 
 Return ONLY a JSON object with exactly these keys:
 {"read": "", "answer": "", "reply": "", "ask_them": [], "pricing": "", "next_step": "", "watch_out": []}"""
@@ -160,6 +208,9 @@ First offer: {profile.offer_notes or "(not set)"}
 Tone: {profile.tone}
 Booking link: {profile.booking_url or "(none)"}
 WhatsApp: {profile.whatsapp or "(none)"}
+
+THE USER'S OWN SALES LESSONS (follow them)
+{(profile.playbook_notes or "").strip() or "(none)"}
 
 PRICING AND RULES (the only source for prices and terms)
 {(profile.pricing_notes or "").strip() or "(not set)"}
