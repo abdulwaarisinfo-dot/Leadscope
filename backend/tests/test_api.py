@@ -485,3 +485,49 @@ def test_playbook_notes_reach_both_prompts(client, monkeypatch):
     monkeypatch.setattr("app.routes.coach.generate_json", lambda c, s, u: seen.update(c=(s, u)) or COACH_OK)
     client.post(f"/api/leads/{lead['id']}/coach", json={"message": "How much?"})
     assert "Clinic owners reply fastest on WhatsApp." in seen["c"][1] and "HANDLING REPLIES" in seen["c"][0]
+
+
+def test_peer_is_capped_and_marked(client, monkeypatch):
+    _icp_profile(client)
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: {**GOOD, "scorecard": SCORECARD, "prospect_type": "peer"})
+    lead = add_lead(client)
+    d = client.get(f"/api/leads/{lead['id']}").json()
+    assert d["analysis"]["fit_score"] == 30 and d["analysis"]["prospect_type"] == "peer"
+    assert any("Peer, not a buyer" in n for n in d["analysis"]["score_notes"])
+    # junk value from the model is ignored, not an error
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: {**GOOD, "scorecard": SCORECARD, "prospect_type": "banana"})
+    d2 = client.get(f"/api/leads/{add_lead(client, linkedin_url='https://linkedin.com/in/other')['id']}").json()
+    assert d2["analysis"]["prospect_type"] == "" and d2["analysis"]["fit_score"] == 89
+
+
+def test_coach_reads_link_the_prospect_sent_and_survives_failures(client, monkeypatch):
+    client.put("/api/settings", json={"llm_provider": "openai", "llm_api_key": "sk-test"})
+    client.put("/api/profile", json={"onboarded": True})
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: GOOD)
+    lead = add_lead(client)
+    seen = {}
+    monkeypatch.setattr("app.routes.coach.generate_json", lambda c, s, u: seen.update(u=u, s=s) or COACH_OK)
+
+    def fake_read(url, limit=6000):
+        if "bad.example" in url:
+            from app.services.website import WebsiteError
+            raise WebsiteError("The site answered with an error (404).")
+        return f"[{url}] Case study\nHotel concierge with human handoff."
+
+    monkeypatch.setattr("app.routes.coach.read_single_page", fake_read)
+    msg = "Read my case study https://good.example/case-study/hotel. Also https://bad.example/x and https://www.linkedin.com/in/me"
+    assert client.post(f"/api/leads/{lead['id']}/coach", json={"message": msg}).status_code == 200
+    assert "Hotel concierge with human handoff." in seen["u"]
+    assert "COULD NOT BE READ" in seen["u"] and "linkedin.com/in/me]" not in seen["u"]
+    assert "Never ask something the page already says" in seen["s"]
+    client.post(f"/api/leads/{lead['id']}/coach", json={"message": "no links here"})
+    assert "(no link in the latest message)" in seen["u"]
+
+
+def test_accept_then_message_gets_a_wait_note(client, monkeypatch):
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: GOOD)
+    lead = add_lead(client, linkedin_url="https://linkedin.com/in/quick")
+    client.post(f"/api/leads/{lead['id']}/actions", json={"action": "invite_sent"})
+    d = client.post(f"/api/leads/{lead['id']}/actions", json={"action": "accepted"}).json()
+    msg = [x for x in d["drafts"] if x["key"] == "message"][0]
+    assert "Wait a few hours" in msg["note"]
