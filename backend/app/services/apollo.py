@@ -20,6 +20,12 @@ class ApolloResult:
     company: str = ""
     website: str = ""
     linkedin_url: str = ""
+    name: str = ""
+    headline: str = ""
+    location: str = ""
+    industry: str = ""
+    company_about: str = ""
+    company_size: str = ""
 
 
 def match_person(
@@ -78,4 +84,10 @@ def match_person(
         company=org.get("name") or "",
         website=org.get("website_url") or "",
         linkedin_url=person.get("linkedin_url") or "",
+        name=person.get("name") or " ".join(x for x in (person.get("first_name"), person.get("last_name")) if x),
+        headline=person.get("headline") or "",
+        location=", ".join(x for x in (person.get("city"), person.get("state"), person.get("country")) if x),
+        industry=org.get("industry") or "",
+        company_about=(org.get("short_description") or "")[:600],
+        company_size=str(org.get("estimated_num_employees") or ""),
     )
