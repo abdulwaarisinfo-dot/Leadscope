@@ -1,10 +1,20 @@
-Leadscope 0.1.4 (combined). Replaces patches 0.1.1 to 0.1.4. Apply this one only, on top of the first release.
+Leadscope 0.2.0 (combined). Replaces leadscope-updated.zip and all earlier patches. Apply this one only, on top of the first release.
 
-Modified files (8):
-- frontend/src/components/leads/AddLeadModal.tsx: LinkedIn link is the main field; other details under "More details (optional)". Link-only needs an Apollo key; otherwise asks for profile text.
-- frontend/src/components/leads/LeadDrawer.tsx: clear message when "What to offer" is empty.
-- frontend/src/app/onboarding/page.tsx: "Fill everything from your website" box on the edit screen.
-- backend/app/services/apollo.py: reads name, headline, location, industry, company description and size.
-- backend/app/services/analysis.py: Apollo match fills name, title, company, website, location even with no email; link-only leads analyzed from Apollo details; clear failure message when nothing to analyze; job-board and social links are not used as the company website.
-- backend/app/services/prompts.py: "what to offer" is never empty.
-- backend/tests/test_pipeline.py, backend/tests/test_api.py: 4 new tests (34 total).
+IMPORTANT FIX
+- frontend/src/app/onboarding/page.tsx: the edit screen crashed ("Application error") in the earlier updated ZIP because of a React hooks mistake. Fixed here.
+
+New
+- Your message template: every first email follows your template (greeting and bullets adapt to each lead; your wording, ask, sign-off and opt-out stay). New "Your outreach" section in the business profile: template, title, WhatsApp, booking link, video link, postal address, and "Pricing and rules".
+- Reply coach: new "Reply coach" tab on every lead. Paste what the client wrote, or ask a question. It gives what they mean, a reply to send, questions to ask, what to say on price (only from your Pricing and rules), next step, and risks. Pasting their reply marks the lead as Replied.
+- Short LinkedIn message version generated for after they accept.
+- Automatic database upgrade on startup (adds the new columns to an existing database).
+
+Modified files (16)
+- backend/app/models.py, schemas.py, main.py, migrate.py (new), routes/coach.py (new)
+- backend/app/services/prompts.py, pipeline.py, analysis.py, apollo.py
+- backend/tests/test_api.py, test_pipeline.py (39 tests)
+- frontend/src/lib/types.ts
+- frontend/src/components/leads/CoachPanel.tsx (new), LeadDrawer.tsx, AddLeadModal.tsx
+- frontend/src/app/onboarding/page.tsx
+
+Carried over from earlier patches: LinkedIn link works through Apollo; fill business details from your website; job-board links are not used as company website; "What to offer" is never empty.
