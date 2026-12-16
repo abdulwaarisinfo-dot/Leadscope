@@ -23,7 +23,49 @@ const EMPTY: Profile = {
   tone: "Direct, warm, short. No hype.",
   icp: { industries: [], roles: [], company_size: "", regions: [], pains: [], disqualifiers: [] },
   onboarded: false,
+  outreach_template: "",
+  sender_title: "",
+  whatsapp: "",
+  booking_url: "",
+  video_url: "",
+  postal_address: "",
+  pricing_notes: "",
 };
+
+const EXAMPLE_TEMPLATE = `Hi Dr. [Last name],
+
+I'm [your name], a [your title]. I'm building an AI assistant for clinics that answers patient questions on WhatsApp and your website, and takes appointment requests, 24 hours a day.
+
+I made a 1-minute video showing how it would work for a clinic:
+[video link]
+
+What it does
+• Answers common questions using your clinic's own details: timings, treatments, doctors
+• Takes appointment requests, even after hours
+• Shows every conversation on one simple dashboard for your team
+
+The video is a design preview. I'm looking for one clinic to try a working version free for two weeks, in return for honest feedback. If you'd like to be that clinic, reply "yes" or book a short call: [booking link]
+
+Thanks,
+[your name]
+[your title]
+WhatsApp: [your number with country code]
+[your website]
+[postal address, for US recipients]
+
+If this isn't relevant, reply "no thanks" and I won't write again.`;
+
+// The playbook fields are never overwritten when the business is re-read from a website.
+const keepMine = (p: Profile) => ({
+  sender_name: p.sender_name,
+  outreach_template: p.outreach_template,
+  sender_title: p.sender_title,
+  whatsapp: p.whatsapp,
+  booking_url: p.booking_url,
+  video_url: p.video_url,
+  postal_address: p.postal_address,
+  pricing_notes: p.pricing_notes,
+});
 
 const PROGRESS = ["Reading your website…", "Understanding what you offer…", "Sketching your ideal customer…"];
 
@@ -44,6 +86,8 @@ export default function OnboardingPage() {
   const [error, setError] = useState("");
   const [progress, setProgress] = useState(0);
   const [loaded, setLoaded] = useState(false);
+  const [filling, setFilling] = useState(false);
+  const [fillError, setFillError] = useState("");
 
   // Coming back later to edit: jump straight to the review step with what is saved.
   useEffect(() => {
@@ -80,7 +124,7 @@ export default function OnboardingPage() {
         website_url: mode === "website" ? url : "",
         description: mode === "describe" ? description : "",
       });
-      setProfile({ ...EMPTY, ...res.profile, sender_name: profile.sender_name });
+      setProfile({ ...EMPTY, ...res.profile, ...keepMine(profile) });
       setNotes(res.notes);
       setStep("review");
     } catch (e) {
@@ -90,14 +134,12 @@ export default function OnboardingPage() {
     }
   };
 
-  const [filling, setFilling] = useState(false);
-  const [fillError, setFillError] = useState("");
   const fillFromSite = async () => {
     setFilling(true);
     setFillError("");
     try {
       const res = await api.post<{ profile: Profile; demo: boolean; notes: string[] }>("/profile/analyze", { website_url: url, description: "" });
-      setProfile({ ...EMPTY, ...res.profile, website_url: res.profile.website_url || url, sender_name: profile.sender_name });
+      setProfile({ ...EMPTY, ...res.profile, website_url: res.profile.website_url || url, ...keepMine(profile) });
       setNotes(res.notes);
       toast.success("Filled from your website. Check the details below.");
     } catch (e) {
@@ -197,7 +239,7 @@ export default function OnboardingPage() {
 
           <div className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-card">
             <label htmlFor="fill-url" className="text-sm font-medium text-ink">Fill everything from your website</label>
-            <p className="mt-0.5 text-sm text-ink2">We read your public pages and fill in the details below. It replaces what is there now, except your name.</p>
+            <p className="mt-0.5 text-sm text-ink2">We read your public pages and fill in the details below. It replaces your business details and ideal customer. Your outreach and pricing stay as they are.</p>
             <div className="mt-3 flex gap-2">
               <Input id="fill-url" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && url.trim() && !filling && fillFromSite()} placeholder="yourcompany.com" className="h-10" />
               <Button variant="primary" onClick={fillFromSite} loading={filling} disabled={!url.trim()} icon={!filling ? <Sparkles className="h-4 w-4" /> : undefined} className="h-10 shrink-0">
@@ -228,6 +270,37 @@ export default function OnboardingPage() {
               </Field>
               <Field label="How you sound">
                 <Input value={profile.tone} onChange={(e) => set("tone", e.target.value)} />
+              </Field>
+            </Group>
+
+            <Group title="Your outreach">
+              <Field label="Your message template" hint="Every first email follows this. We adapt the greeting and the bullets to each lead, and keep your wording, ask and sign-off. Use [brackets] for details we fill in.">
+                <Textarea autoGrow minRows={8} value={profile.outreach_template} onChange={(e) => set("outreach_template", e.target.value)} placeholder="Paste the message you usually send…" />
+              </Field>
+              {!profile.outreach_template && (
+                <Button size="sm" onClick={() => set("outreach_template", EXAMPLE_TEMPLATE)}>
+                  Start from an example
+                </Button>
+              )}
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Your title" hint="Shown under your name.">
+                  <Input value={profile.sender_title} onChange={(e) => set("sender_title", e.target.value)} placeholder="Product Builder" />
+                </Field>
+                <Field label="WhatsApp number" hint="With country code.">
+                  <Input value={profile.whatsapp} onChange={(e) => set("whatsapp", e.target.value)} placeholder="+92 …" />
+                </Field>
+                <Field label="Booking link">
+                  <Input value={profile.booking_url} onChange={(e) => set("booking_url", e.target.value)} placeholder="https://cal.com/…" />
+                </Field>
+                <Field label="Video link">
+                  <Input value={profile.video_url} onChange={(e) => set("video_url", e.target.value)} placeholder="https://…" />
+                </Field>
+              </div>
+              <Field label="Postal address" hint="Only if you write to people in the US. Leave empty otherwise.">
+                <Input value={profile.postal_address} onChange={(e) => set("postal_address", e.target.value)} />
+              </Field>
+              <Field label="Pricing and rules" hint="What the reply coach may say about price, discounts, timelines and what you will not do. If this is empty, the coach will not name any price.">
+                <Textarea autoGrow minRows={4} value={profile.pricing_notes} onChange={(e) => set("pricing_notes", e.target.value)} placeholder={"Free pilot for 2 weeks.\nAfter that: …\nNever discount more than …"} />
               </Field>
             </Group>
 
