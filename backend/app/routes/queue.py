@@ -4,7 +4,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..db import get_db
+from ..scope import uid_of, user_db
 from ..models import Lead, utcnow
 from ..schemas import QueueOut
 from ..services.serialize import lead_out
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/api/queue", tags=["queue"])
 
 
 @router.get("", response_model=QueueOut)
-def queue(tz: int = Query(0, description="Minutes east of UTC, e.g. 300 for Pakistan"), db: Session = Depends(get_db)):
+def queue(tz: int = Query(0, description="Minutes east of UTC, e.g. 300 for Pakistan"), db: Session = Depends(user_db)):
     """What to do today, grouped by urgency. 'Today' is the user's local day, not the server's."""
     offset = timedelta(minutes=max(-840, min(840, tz)))
     now = utcnow()
