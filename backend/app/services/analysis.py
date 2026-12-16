@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from ..config import get_settings
 from ..db import SessionLocal
 from ..models import Activity, BusinessProfile, Lead
-from ..schemas import ICP, Analysis, ProfileIn
+from ..schemas import ICP, Analysis, Criterion, ProfileIn
 from . import demo, pipeline, prompts
 from .apollo import ApolloError, ApolloResult, match_person
 from .llm import LLMError, generate_json
@@ -154,6 +154,43 @@ def _validated(cfg: EffectiveConfig, system: str, user: str, model: type[BaseMod
     raise last  # type: ignore[misc]
 
 
+VERDICT_TEXT = {"high": "scored TOO HIGH", "right": "scored RIGHT", "low": "scored TOO LOW"}
+
+
+def calibration_examples(db: Session, lead: Lead, limit: int = 8) -> list[str]:
+    """The user's own verdicts on earlier scores, newest first, so the model learns their standard."""
+    rows = (
+        db.query(Lead)
+        .filter(Lead.id != lead.id, Lead.fit_feedback != "", Lead.analysis_status == "done")
+        .order_by(Lead.updated_at.desc())
+        .limit(limit)
+        .all()
+    )
+    out = []
+    for r in rows:
+        a = r.analysis or {}
+        who = ", ".join(x for x in (r.job_title, r.company_name) if x) or "a prospect"
+        line = f"- {who}: {a.get('summary', '')[:140]} Score {a.get('fit_score', '?')}; the user said it {VERDICT_TEXT.get(r.fit_feedback, '')}."
+        if r.fit_feedback_note.strip():
+            line += f" Their reason: {r.fit_feedback_note.strip()[:200]}"
+        out.append(line)
+    return out
+
+
+def apply_scoring(result: Analysis, profile: BusinessProfile) -> None:
+    """Replace the model's guessed score with the one computed from its graded criteria."""
+    from . import scoring
+
+    computed = scoring.compute([c.model_dump() for c in result.scorecard], profile.icp or {}, result.disqualifier_hit)
+    if computed is None:
+        return  # no scorecard (demo or an old-style answer): keep the model's own score
+    result.fit_score = computed["score"]
+    result.fit_label = computed["label"]
+    result.confidence = computed["confidence"]
+    result.score_notes = computed["notes"]
+    result.scorecard = [Criterion(**row) for row in computed["rows"]]
+
+
 def run_analysis(lead_id: int) -> None:
     db = SessionLocal()
     try:
@@ -193,10 +230,11 @@ def run_analysis(lead_id: int) -> None:
                 result = _validated(
                     cfg,
                     prompts.ANALYSIS_SYSTEM,
-                    prompts.analysis_user(profile, lead, site.text if site else "", apollo_note),
+                    prompts.analysis_user(profile, lead, site.text if site else "", apollo_note, calibration_examples(db, lead)),
                     Analysis,
                 )
                 result.demo = False
+                apply_scoring(result, profile)
             else:
                 result = Analysis.model_validate(demo.demo_analysis(profile, lead, site))
         except LLMError as e:
