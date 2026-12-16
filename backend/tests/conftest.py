@@ -19,15 +19,37 @@ from app.models import Base  # noqa: E402
 
 @pytest.fixture(autouse=True)
 def fresh_db():
+    from app import security
+
+    security._attempts.clear()
     Base.metadata.drop_all(engine)
     Base.metadata.create_all(engine)
     yield
 
 
 @pytest.fixture()
-def client():
+def anon():
+    """A browser with no account."""
     with TestClient(app) as c:
         yield c
+
+
+@pytest.fixture()
+def client():
+    """A browser signed in as the first (admin) account."""
+    with TestClient(app) as c:
+        r = c.post("/api/auth/signup", json={"name": "Test User", "email": "owner@example.com", "password": "correct-horse-1"})
+        assert r.status_code == 200, r.text
+        yield c
+
+
+def make_client(email: str = "second@example.com") -> TestClient:
+    """Another signed-in browser (a second account) against the same app."""
+    c = TestClient(app)
+    c.__enter__()
+    r = c.post("/api/auth/signup", json={"name": "Other", "email": email, "password": "correct-horse-2"})
+    assert r.status_code == 200, r.text
+    return c
 
 
 PROFILE_TEXT = """Sara Khan
