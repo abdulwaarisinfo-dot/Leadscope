@@ -194,7 +194,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
             </Section>
 
             <Section title="What to offer">
-              <p className="text-base leading-relaxed text-ink">{a.offer}</p>
+              <p className="text-base leading-relaxed text-ink">{a.offer || "No specific offer suggested. This lead may not be worth pursuing. Re-run the analysis after adding more detail."}</p>
             </Section>
 
             <details className="group rounded-xl border border-line bg-surface">
