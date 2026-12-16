@@ -14,7 +14,7 @@ const EMPTY = { profile_text: "", linkedin_url: "", company_website: "", email: 
 
 export function AddLeadModal({ open, onClose, onCreated, onOpenExisting }: { open: boolean; onClose: () => void; onCreated: (id: number) => void; onOpenExisting: (id: number) => void }) {
   const toast = useToast();
-  const { data: settings } = useSettings()
+  const { data: settings } = useSettings();
   const [form, setForm] = useState(EMPTY);
   const [enrich, setEnrich] = useState(true);
   const [busy, setBusy] = useState(false);
