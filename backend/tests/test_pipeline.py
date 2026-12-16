@@ -101,3 +101,11 @@ def test_invalid_moves_are_rejected():
     pipeline.apply_action(lead, "invite_sent", CFG)
     with pytest.raises(ValueError):
         pipeline.apply_action(lead, "invite_sent", CFG)
+
+
+def test_website_from_text_skips_job_boards_and_socials():
+    from app.services.analysis import website_from_text
+
+    text = "CTO at Acme\nApply: https://job-boards.greenhouse.io/other/jobs/123\nhttps://www.linkedin.com/in/x\nhttps://facebook.com/acme\nSite: https://acme.example/about"
+    assert website_from_text(text) == "https://acme.example/about" or website_from_text(text).startswith("https://acme.example")
+    assert website_from_text("https://boards.greenhouse.io/x/jobs/1") == ""
