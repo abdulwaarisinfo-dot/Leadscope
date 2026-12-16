@@ -107,6 +107,32 @@ export interface Profile {
   tone: string;
   icp: ICP;
   onboarded: boolean;
+  outreach_template: string;
+  sender_title: string;
+  whatsapp: string;
+  booking_url: string;
+  video_url: string;
+  postal_address: string;
+  pricing_notes: string;
+}
+
+export interface CoachAdvice {
+  read: string;
+  answer: string;
+  reply: string;
+  ask_them: string[];
+  pricing: string;
+  next_step: string;
+  watch_out: string[];
+}
+
+export interface ChatMessage {
+  id: number;
+  created_at: string;
+  role: "user" | "assistant";
+  kind: "client_reply" | "question" | "coach";
+  content: string;
+  data: CoachAdvice | null;
 }
 
 export interface Queue {
