@@ -25,6 +25,10 @@ NEXT_ACTION_LABELS = {
 }
 
 
+def _naive(dt: datetime) -> datetime:
+    return dt.replace(tzinfo=None) if dt.tzinfo else dt
+
+
 def contact_path(lead: Lead) -> str:
     return "email_and_linkedin" if lead.email else "linkedin_only"
 
@@ -208,7 +212,10 @@ def drafts_for(lead: Lead) -> list[Draft]:
             out.append(Draft(key="invite", title="LinkedIn request note", body=note))
         return out
     if lead.next_action == "send_message":
-        return [Draft(key="message", title="LinkedIn message", body=a.get("linkedin_message") or first.get("body", ""))]
+        note = ""
+        if lead.accepted_at and (utcnow() - _naive(lead.accepted_at)).total_seconds() < 3 * 3600:
+            note = "They accepted a moment ago. Wait a few hours, or until tomorrow, before sending this. Two messages minutes apart look automated."
+        return [Draft(key="message", title="LinkedIn message", body=a.get("linkedin_message") or first.get("body", ""), note=note)]
     if lead.next_action == "follow_up":
         fus = a.get("follow_ups") or []
         i = lead.followups_sent
