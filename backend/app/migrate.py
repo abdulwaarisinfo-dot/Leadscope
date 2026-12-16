@@ -40,3 +40,19 @@ def add_missing_columns(engine: Engine) -> list[str]:
     if added:
         log.info("Added columns: %s", ", ".join(added))
     return added
+
+
+def fix_postgres_sequences(engine: Engine) -> None:
+    """Rows that were inserted with an explicit id leave the serial counter behind; move it past them."""
+    if engine.dialect.name != "postgresql":
+        return
+    with engine.begin() as conn:
+        for table in ("business_profile", "leads"):
+            conn.execute(
+                text(
+                    f"SELECT setval(pg_get_serial_sequence('{table}', 'id'), "
+                    f"GREATEST((SELECT COALESCE(MAX(id), 0) FROM {table}), 1))"
+                )
+            )
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_leads_user_id ON leads (user_id)"))
+        conn.execute(text("CREATE INDEX IF NOT EXISTS ix_business_profile_user_id ON business_profile (user_id)"))
