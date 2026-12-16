@@ -169,7 +169,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
                 </div>
                 <div className="space-y-2.5">
                   {lead.drafts.map((d) => (
-                    <DraftEditor key={d.key} title={d.title} subject={d.subject} body={d.body} onSave={(f, v) => saveDraft(d.key, f, v)} />
+                    <DraftEditor key={d.key} title={d.title} note={d.note} subject={d.subject} body={d.body} onSave={(f, v) => saveDraft(d.key, f, v)} />
                   ))}
                   {lead.next_action === "check_acceptance" && <p className="text-sm text-ink2">Open LinkedIn and see if {name.split(" ")[0]} accepted your request.</p>}
                   {lead.next_action === "close_out" && <p className="text-sm text-ink2">You sent every planned follow-up with no reply. Close this lead, or wait a little longer.</p>}
