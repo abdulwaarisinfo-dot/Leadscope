@@ -15,6 +15,10 @@ export interface Analysis {
   summary: string;
   fit_score: number;
   fit_label: "strong" | "possible" | "weak";
+  scorecard: { key: string; label: string; level: "strong" | "partial" | "weak" | "unknown"; note: string; weight: number }[];
+  disqualifier_hit: string;
+  confidence: "high" | "medium" | "low" | "";
+  score_notes: string[];
   why_fit: string;
   pros: string[];
   cons: string[];
@@ -61,6 +65,8 @@ export interface Lead {
   analysis: Analysis | null;
   analysis_status: "none" | "running" | "done" | "failed";
   analysis_error: string;
+  fit_feedback: "" | "high" | "right" | "low";
+  fit_feedback_note: string;
   stage: Stage;
   next_action: string | null;
   next_action_label: string;
@@ -114,6 +120,7 @@ export interface Profile {
   video_url: string;
   postal_address: string;
   pricing_notes: string;
+  playbook_notes: string;
 }
 
 export interface CoachAdvice {
