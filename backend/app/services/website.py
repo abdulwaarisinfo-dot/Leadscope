@@ -159,3 +159,13 @@ def read_company_site(raw_url: str) -> SiteSnapshot:
             snap.pages.append(page_url)
     snap.text = "\n\n".join(chunks)[:TOTAL_CHARS]
     return snap
+
+
+def read_single_page(raw_url: str, limit: int = 6000) -> str:
+    """Text of exactly one public page (no crawling). Used for a link a prospect sent."""
+    url = normalize_url(raw_url)
+    if not url:
+        raise WebsiteError("That does not look like a web address.")
+    final_url, html = fetch_page(url)
+    title, description, text, _ = _clean(html)
+    return f"[{final_url}] {title}\n{description}\n{text}"[:limit]
