@@ -52,6 +52,9 @@ def _is_company_site(url: str) -> bool:
     return not any(host == d or host.endswith("." + d) for d in NOT_COMPANY_SITES)
 
 
+PLACEHOLDER_RE = re.compile(r"\[[^\]\n]{2,60}\]")
+
+
 def website_from_text(text: str) -> str:
     for m in URL_RE.finditer(text or ""):
         url = m.group(0).rstrip(".,;")
@@ -202,6 +205,12 @@ def run_analysis(lead_id: int) -> None:
             db.add(Activity(lead_id=lead.id, kind="analysis_failed", note=str(e)))
             db.commit()
             return
+
+        left = sorted({m for t in (result.first_message.body, result.linkedin_message) for m in PLACEHOLDER_RE.findall(t or "")})
+        if left:
+            result.data_gaps.append(
+                "The message still has blanks to fill in: " + ", ".join(left[:4]) + ". Add them under Your outreach in the business profile."
+            )
 
         if site_error:
             result.data_gaps.append(f"Company website could not be read: {site_error}")
