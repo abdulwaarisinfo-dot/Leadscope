@@ -4,14 +4,14 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ..db import get_db
+from ..scope import uid_of, user_db
 from ..models import Activity, ChatMessage, Lead
 from ..schemas import ChatMessageOut, CoachAdvice, CoachIn
 from ..services import pipeline, prompts
 from ..services.analysis import get_profile
 from ..services.llm import LLMError, generate_text
 from ..services.website import WebsiteError, read_single_page
-from ..services.settings_store import effective
+from ..services.settings_store import charge, effective
 
 URL_RE = re.compile(r"https?://[^\s<>\")]+", re.I)
 SKIP_HOSTS = ("linkedin.com", "wa.me", "whatsapp.com", "calendly.com")
@@ -60,18 +60,18 @@ router = APIRouter(prefix="/api/leads/{lead_id}/coach", tags=["coach"])
 
 def _lead(db: Session, lead_id: int) -> Lead:
     lead = db.get(Lead, lead_id)
-    if lead is None:
+    if lead is None or lead.user_id != uid_of(db):
         raise HTTPException(404, "Lead not found.")
     return lead
 
 
 @router.get("", response_model=list[ChatMessageOut])
-def history(lead_id: int, db: Session = Depends(get_db)):
+def history(lead_id: int, db: Session = Depends(user_db)):
     return _lead(db, lead_id).chat
 
 
 @router.post("", response_model=list[ChatMessageOut])
-def ask(lead_id: int, body: CoachIn, db: Session = Depends(get_db)):
+def ask(lead_id: int, body: CoachIn, db: Session = Depends(user_db)):
     lead = _lead(db, lead_id)
     cfg = effective(db)
     if not cfg.llm_configured:
@@ -99,6 +99,7 @@ def ask(lead_id: int, body: CoachIn, db: Session = Depends(get_db)):
     if not reply_text:
         raise HTTPException(502, str(last) if isinstance(last, LLMError) else "The coach could not answer. Try again.")
     advice = parse_reply(reply_text)
+    charge(db, cfg)
 
     user_msg = ChatMessage(lead_id=lead.id, role="user", kind=body.kind, content=text)
     coach_msg = ChatMessage(
@@ -117,7 +118,7 @@ def ask(lead_id: int, body: CoachIn, db: Session = Depends(get_db)):
 
 
 @router.delete("", status_code=204)
-def clear(lead_id: int, db: Session = Depends(get_db)):
+def clear(lead_id: int, db: Session = Depends(user_db)):
     lead = _lead(db, lead_id)
     for m in list(lead.chat):
         db.delete(m)
