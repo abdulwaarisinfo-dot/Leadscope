@@ -38,6 +38,14 @@ class BusinessProfile(Base):
     tone: Mapped[str] = mapped_column(String(300), default="Direct, warm, short. No hype.")
     icp: Mapped[dict] = mapped_column(JSON, default=dict)
     onboarded: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Outreach playbook: the template every first message follows, sender details and pricing rules.
+    outreach_template: Mapped[str] = mapped_column(Text, default="")
+    sender_title: Mapped[str] = mapped_column(String(200), default="")
+    whatsapp: Mapped[str] = mapped_column(String(80), default="")
+    booking_url: Mapped[str] = mapped_column(String(500), default="")
+    video_url: Mapped[str] = mapped_column(String(500), default="")
+    postal_address: Mapped[str] = mapped_column(String(400), default="")
+    pricing_notes: Mapped[str] = mapped_column(Text, default="")
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
 
@@ -92,6 +100,7 @@ class Lead(Base):
     activities: Mapped[list["Activity"]] = relationship(
         back_populates="lead", cascade="all, delete-orphan", order_by="Activity.id.desc()"
     )
+    chat: Mapped[list["ChatMessage"]] = relationship(cascade="all, delete-orphan", order_by="ChatMessage.id")
 
 
 class Activity(Base):
@@ -104,3 +113,17 @@ class Activity(Base):
     note: Mapped[str] = mapped_column(Text, default="")
 
     lead: Mapped[Lead] = relationship(back_populates="activities")
+
+
+class ChatMessage(Base):
+    """One turn of the reply coach for a lead. Roles: user (kind client_reply or question) and assistant."""
+
+    __tablename__ = "chat_messages"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    lead_id: Mapped[int] = mapped_column(ForeignKey("leads.id", ondelete="CASCADE"), index=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+    role: Mapped[str] = mapped_column(String(12))  # user | assistant
+    kind: Mapped[str] = mapped_column(String(20), default="")  # client_reply | question | coach
+    content: Mapped[str] = mapped_column(Text, default="")
+    data: Mapped[dict | None] = mapped_column(JSON, nullable=True)
