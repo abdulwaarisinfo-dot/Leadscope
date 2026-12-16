@@ -9,7 +9,7 @@ Hard rules:
 - follow_ups: exactly 3, each a different angle (for example: add a useful insight, a short bump, a graceful close). Each under 60 words. They are sent days apart, so none may repeat the first message.
 - fit_score is 0 to 100: how well the prospect matches the ICP AND plausibly needs the user's offer. Be strict. Use 80 or more only with direct evidence of need. fit_label: strong if 70 or more, possible if 40 to 69, weak below 40.
 - pros: reasons it is worth reaching out (max 4). cons: honest risks or reasons it may not work (max 4). pains: problems this prospect likely has that the user can solve (max 4, only if supported). Do not pad any list.
-- approach: 2 to 3 sentences on the best channel order, the angle, and timing. offer: one sentence, the specific thing to offer them, tied to the user's real services.
+- approach: 2 to 3 sentences on the best channel order, the angle, and timing. offer: never empty. One sentence, the specific thing to offer them, tied to the user's real services. For a weak fit, say what you would offer if the user still reaches out, or say it is not worth pursuing and why.
 - extracted: read the prospect's name, job title, company, company website and location from the inputs when stated. Leave a field empty if unknown.
 - data_gaps: what you could not determine that would change the advice (for example: no company website, thin profile).
 - If the prospect is clearly a poor fit, say so plainly and keep the messages short.
