@@ -90,6 +90,23 @@ export default function OnboardingPage() {
     }
   };
 
+  const [filling, setFilling] = useState(false);
+  const [fillError, setFillError] = useState("");
+  const fillFromSite = async () => {
+    setFilling(true);
+    setFillError("");
+    try {
+      const res = await api.post<{ profile: Profile; demo: boolean; notes: string[] }>("/profile/analyze", { website_url: url, description: "" });
+      setProfile({ ...EMPTY, ...res.profile, website_url: res.profile.website_url || url, sender_name: profile.sender_name });
+      setNotes(res.notes);
+      toast.success("Filled from your website. Check the details below.");
+    } catch (e) {
+      setFillError(e instanceof Error ? e.message : "Could not read that website.");
+    } finally {
+      setFilling(false);
+    }
+  };
+
   const save = async () => {
     setSaving(true);
     try {
@@ -178,7 +195,19 @@ export default function OnboardingPage() {
             </div>
           ))}
 
-          <div className="mt-6 space-y-8">
+          <div className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-card">
+            <label htmlFor="fill-url" className="text-sm font-medium text-ink">Fill everything from your website</label>
+            <p className="mt-0.5 text-sm text-ink2">We read your public pages and fill in the details below. It replaces what is there now, except your name.</p>
+            <div className="mt-3 flex gap-2">
+              <Input id="fill-url" value={url} onChange={(e) => setUrl(e.target.value)} onKeyDown={(e) => e.key === "Enter" && url.trim() && !filling && fillFromSite()} placeholder="yourcompany.com" className="h-10" />
+              <Button variant="primary" onClick={fillFromSite} loading={filling} disabled={!url.trim()} icon={!filling ? <Sparkles className="h-4 w-4" /> : undefined} className="h-10 shrink-0">
+                {filling ? "Reading your site…" : "Fill it in"}
+              </Button>
+            </div>
+            {fillError && <p role="alert" className="mt-2 text-sm text-bad">{fillError}</p>}
+          </div>
+
+          <div className="mt-8 space-y-8">
             <Group title="Your business">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Business name">
