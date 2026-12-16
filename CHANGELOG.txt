@@ -1,3 +1,10 @@
+0.4.0 (includes everything in earlier versions)
+- Reply coach is now a real chat: natural free-form answers instead of fixed boxes. Ask it anything about the deal, price, objections, proposals or calls.
+- Whole conversation is sent as real chat turns (last 30), so it remembers and does not repeat itself.
+- The message to send is shown in a "Say this" card with a Copy button; when there are two options the first gets the button and both stay in the text.
+- It tells you what the prospect means, disagrees when you are wrong, and asks one question when something important is unclear.
+- Toggle renamed: "<Name> wrote" / "Ask anything".
+
 0.3.1 (includes everything in 0.3.0 and earlier)
 - Peer check: prospects who sell what you sell are marked "Peer, not a buyer", score capped at 30, and get a peer note instead of a pitch.
 - Clear intent: invite note, first message and LinkedIn message must state who you are, why you write to this person, and one small ask. Vague phrases are banned.
