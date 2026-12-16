@@ -34,6 +34,13 @@ class ProfileIn(BaseModel):
     tone: str = "Direct, warm, short. No hype."
     icp: ICP = ICP()
     onboarded: bool = False
+    outreach_template: str = ""
+    sender_title: str = ""
+    whatsapp: str = ""
+    booking_url: str = ""
+    video_url: str = ""
+    postal_address: str = ""
+    pricing_notes: str = ""
 
 
 class ProfileOut(ProfileIn):
@@ -97,6 +104,7 @@ class Analysis(BaseModel):
     offer: str = ""
     linkedin_invite_note: str = ""
     first_message: Message = Message()
+    linkedin_message: str = ""
     follow_ups: list[FollowUp] = []
     evidence: list[Evidence] = []
     data_gaps: list[str] = []
@@ -285,3 +293,47 @@ class SettingsIn(BaseModel):
 
 class LoginIn(BaseModel):
     password: str
+
+
+# ---------- Reply coach ----------
+
+
+class CoachIn(BaseModel):
+    message: str = Field(min_length=2, max_length=8000)
+    kind: Literal["client_reply", "question"] = "client_reply"
+
+
+class CoachAdvice(BaseModel):
+    """What the model returns for one coach turn. Every field is optional so a partial answer still renders."""
+
+    read: str = ""
+    answer: str = ""
+    reply: str = ""
+    ask_them: list[str] = []
+    pricing: str = ""
+    next_step: str = ""
+    watch_out: list[str] = []
+
+    @field_validator("ask_them", "watch_out", mode="before")
+    @classmethod
+    def _as_list(cls, v):
+        if v is None:
+            return []
+        if isinstance(v, str):
+            return [v] if v.strip() else []
+        return [str(x) for x in v if str(x).strip()][:6]
+
+    @field_validator("read", "answer", "reply", "pricing", "next_step", mode="before")
+    @classmethod
+    def _as_text(cls, v):
+        return "" if v is None else str(v).strip()
+
+
+class ChatMessageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: UTC = None
+    role: str
+    kind: str
+    content: str
+    data: dict | None = None
