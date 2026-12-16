@@ -77,7 +77,7 @@ export function CoachPanel({ id, firstName }: { id: number; firstName: string })
               <MessageSquareQuote className="h-5 w-5" aria-hidden />
             </div>
             <h3 className="text-[15px] font-semibold text-ink">Paste what {firstName} wrote back</h3>
-            <p className="mx-auto mt-1 max-w-sm text-sm text-ink2">You get a reply to send, questions to ask, and what to say about price. Or ask me anything about this deal.</p>
+            <p className="mx-auto mt-1 max-w-sm text-sm text-ink2">I tell you what they mean and give you the exact message to send. You can also ask me anything: price, objections, a proposal, how to run the call. I remember the whole chat.</p>
           </div>
         )}
         {messages?.map((m) => (m.role === "user" ? <UserBubble key={m.id} m={m} firstName={firstName} /> : <Advice key={m.id} data={m.data} fallback={m.content} />))}
@@ -88,7 +88,7 @@ export function CoachPanel({ id, firstName }: { id: number; firstName: string })
               <i className="h-1.5 w-1.5 animate-pulse rounded-full bg-ink3 [animation-delay:150ms]" />
               <i className="h-1.5 w-1.5 animate-pulse rounded-full bg-ink3 [animation-delay:300ms]" />
             </span>
-            Thinking it through…
+            Thinking…
           </div>
         )}
         <div ref={end} />
@@ -102,7 +102,7 @@ export function CoachPanel({ id, firstName }: { id: number; firstName: string })
         )}
         <div className="mb-2 flex items-center justify-between">
           <div className="inline-flex rounded-lg bg-sunken p-0.5 text-sm" role="tablist" aria-label="What are you sending">
-            {([["client_reply", `${firstName} wrote`], ["question", "I have a question"]] as const).map(([k, label]) => (
+            {([["client_reply", `${firstName} wrote`], ["question", "Ask anything"]] as const).map(([k, label]) => (
               <button key={k} role="tab" aria-selected={kind === k} onClick={() => setKind(k)} className={cn("rounded-md px-2.5 py-1 font-medium transition", kind === k ? "bg-surface text-ink shadow-sm" : "text-ink2 hover:text-ink")}>
                 {label}
               </button>
@@ -127,7 +127,7 @@ export function CoachPanel({ id, firstName }: { id: number; firstName: string })
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && send()}
-          placeholder={kind === "client_reply" ? `Paste ${firstName}'s message here…` : "For example: they want a discount. What should I say?"}
+          placeholder={kind === "client_reply" ? `Paste ${firstName}'s message here…` : "Ask anything. For example: they want a discount, what do I say? Or: should I even keep chasing this one?"}
           className="max-h-48 overflow-y-auto"
           aria-label={kind === "client_reply" ? "Their message" : "Your question"}
         />
@@ -166,11 +166,14 @@ function Advice({ data, fallback }: { data: CoachAdvice | null; fallback: string
           <p className="text-sm leading-relaxed text-ink">{d.read}</p>
         </Block>
       )}
-      {d.answer && (
-        <Block title="Answer">
+      {d.answer &&
+        (d.read ? (
+          <Block title="Answer">
+            <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{d.answer}</p>
+          </Block>
+        ) : (
           <p className="whitespace-pre-line text-sm leading-relaxed text-ink">{d.answer}</p>
-        </Block>
-      )}
+        ))}
       {d.reply && (
         <div className="rounded-xl bg-accent/[0.06] p-3 ring-1 ring-inset ring-accent/20">
           <div className="mb-1 flex items-center justify-between">
