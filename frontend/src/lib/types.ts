@@ -17,6 +17,7 @@ export interface Analysis {
   fit_label: "strong" | "possible" | "weak";
   scorecard: { key: string; label: string; level: "strong" | "partial" | "weak" | "unknown"; note: string; weight: number }[];
   disqualifier_hit: string;
+  prospect_type: "buyer" | "peer" | "";
   confidence: "high" | "medium" | "low" | "";
   score_notes: string[];
   why_fit: string;
@@ -45,6 +46,7 @@ export interface Draft {
   title: string;
   subject: string;
   body: string;
+  note?: string;
 }
 
 export interface Lead {
