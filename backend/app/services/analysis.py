@@ -37,10 +37,25 @@ def canonical_linkedin(url: str) -> str:
     return url
 
 
+# Links that appear on profiles but are never the company's own site (job posts, socials, file hosts).
+NOT_COMPANY_SITES = (
+    "linkedin.com", "greenhouse.io", "lever.co", "workable.com", "ashbyhq.com", "smartrecruiters.com",
+    "myworkdayjobs.com", "indeed.com", "glassdoor.com", "bamboohr.com", "recruitee.com", "rozee.pk",
+    "facebook.com", "instagram.com", "twitter.com", "x.com", "youtube.com", "youtu.be", "tiktok.com",
+    "wa.me", "whatsapp.com", "calendly.com", "bit.ly", "drive.google.com", "docs.google.com",
+    "github.com", "medium.com", "linktr.ee",
+)
+
+
+def _is_company_site(url: str) -> bool:
+    host = (urlparse(url if "//" in url else "//" + url).hostname or "").lower()
+    return not any(host == d or host.endswith("." + d) for d in NOT_COMPANY_SITES)
+
+
 def website_from_text(text: str) -> str:
     for m in URL_RE.finditer(text or ""):
         url = m.group(0).rstrip(".,;")
-        if "linkedin.com" in url.lower():
+        if not _is_company_site(url):
             continue
         norm = normalize_url(url)
         if norm:
@@ -76,16 +91,29 @@ def enrich_lead(db: Session, lead: Lead, cfg: EffectiveConfig) -> ApolloResult |
         organization_name=lead.company_name,
         linkedin_url=lead.linkedin_url,
     )
-    if result is None or not (result.email or result.phone):
+    if result is None:
         lead.enrich_status = "not_found"
-        return result
-    lead.enrich_status = "found"
+        return None
+    lead.enrich_status = "found" if (result.email or result.phone) else "not_found"
     lead.email = lead.email or result.email
     lead.phone = lead.phone or result.phone
+    lead.full_name = lead.full_name or result.name
     lead.job_title = lead.job_title or result.title
     lead.company_name = lead.company_name or result.company
     lead.company_website = lead.company_website or result.website
+    lead.location = lead.location or result.location
     lead.linkedin_url = lead.linkedin_url or canonical_linkedin(result.linkedin_url)
+    if len((lead.profile_text or "").strip()) < 40:
+        # URL-only lead: give the AI what Apollo knows, clearly labelled as such.
+        bits = [
+            f"{result.name or lead.full_name}, {result.title} at {result.company}".strip(", "),
+            result.headline,
+            f"Location: {result.location}" if result.location else "",
+            f"Industry: {result.industry}" if result.industry else "",
+            f"Company size: about {result.company_size} employees" if result.company_size else "",
+            f"About the company: {result.company_about}" if result.company_about else "",
+        ]
+        lead.profile_text = "Details from Apollo (no profile text was pasted):\n" + "\n".join(b for b in bits if b)
     return result
 
 
@@ -101,7 +129,7 @@ def _maybe_enrich(db: Session, lead: Lead, cfg: EffectiveConfig) -> str:
         lead.enrich_status = "failed"
         log.warning("Apollo enrichment failed for lead %s: %s", lead.id, e)
         return f"Apollo lookup failed: {e}"
-    if res and (res.email or res.title):
+    if res and (res.email or res.title or res.name):
         return f"Apollo match: title {res.title or 'unknown'}, company {res.company or 'unknown'}, email {'found' if res.email else 'not found'}."
     return "Apollo had no match for this person."
 
@@ -145,6 +173,17 @@ def run_analysis(lead_id: int) -> None:
                 lead.company_website = lead.company_website or site.url
             except (WebsiteError, httpx.HTTPError) as e:
                 site_error = str(e) or "The website could not be read."
+
+        if not (len((lead.profile_text or "").strip()) >= 40 or lead.job_title or lead.company_name):
+            if not cfg.apollo_api_key:
+                why = "There is nothing to analyze yet. Paste the profile text, or add an Apollo key in Settings so a LinkedIn link is enough."
+            else:
+                why = "Apollo could not find this person, so there is nothing to analyze. Paste their profile text instead."
+            lead.analysis_status, lead.analysis_error = "failed", why
+            pipeline.refresh(lead, cfg)
+            db.add(Activity(lead_id=lead.id, kind="analysis_failed", note=why))
+            db.commit()
+            return
 
         try:
             if cfg.llm_configured:
