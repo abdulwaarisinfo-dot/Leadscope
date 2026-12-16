@@ -13,6 +13,18 @@ class Base(DeclarativeBase):
     pass
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    email: Mapped[str] = mapped_column(String(320), unique=True, index=True)
+    name: Mapped[str] = mapped_column(String(200), default="")
+    password_hash: Mapped[str] = mapped_column(String(300))
+    is_admin: Mapped[bool] = mapped_column(Boolean, default=False)
+    credits_used: Mapped[int] = mapped_column(Integer, default=0)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class KV(Base):
     """Small key/value store for app settings. Secret values are stored encrypted."""
 
@@ -24,11 +36,12 @@ class KV(Base):
 
 
 class BusinessProfile(Base):
-    """The user's own business. Single row (id=1) in version one."""
+    """One row per account. user_id 0 means data from before accounts existed (adopted by the first signup)."""
 
     __tablename__ = "business_profile"
 
-    id: Mapped[int] = mapped_column(Integer, primary_key=True, default=1)
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, default=0, index=True)
     business_name: Mapped[str] = mapped_column(String(200), default="")
     website_url: Mapped[str] = mapped_column(String(500), default="")
     sender_name: Mapped[str] = mapped_column(String(200), default="")
@@ -54,6 +67,7 @@ class Lead(Base):
     __tablename__ = "leads"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    user_id: Mapped[int] = mapped_column(Integer, default=0, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
