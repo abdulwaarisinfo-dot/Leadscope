@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Check, CircleDot, ExternalLink, Globe, Mail, RefreshCw, Search, Trash2, X } from "lucide-react";
 import { useState } from "react";
+import { CoachPanel } from "./CoachPanel";
 import type { ReactNode } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Fields";
@@ -31,6 +32,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
   const toast = useToast();
   const [busy, setBusy] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [tab, setTab] = useState<"overview" | "coach">("overview");
 
   const run = async (key: string, fn: () => Promise<LeadDetail | void>, success?: string) => {
     setBusy(key);
@@ -115,6 +117,18 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
         </div>
       </header>
 
+      <div className="flex gap-1 border-b border-line px-4" role="tablist" aria-label="Lead sections">
+        {([["overview", "Overview"], ["coach", "Reply coach"]] as const).map(([k, label]) => (
+          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={`-mb-px border-b-2 px-2.5 py-2.5 text-sm font-medium transition ${tab === k ? "border-ink text-ink" : "border-transparent text-ink2 hover:text-ink"}`}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {tab === "coach" ? (
+        <CoachPanel id={id} firstName={name.split(" ")[0] || "They"} />
+      ) : (
+      <>
       <div className="flex-1 space-y-7 overflow-y-auto px-5 py-5">
         {analyzing && <AnalyzingNotice />}
         {lead.analysis_status === "failed" && (
@@ -295,6 +309,8 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
           </Button>
         )}
       </footer>
+      </>
+      )}
     </>
   );
 }
