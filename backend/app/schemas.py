@@ -125,6 +125,7 @@ class Analysis(BaseModel):
     fit_label: Literal["strong", "possible", "weak"] = "possible"
     scorecard: list[Criterion] = []
     disqualifier_hit: str = ""
+    prospect_type: Literal["buyer", "peer", ""] = ""
     confidence: Literal["high", "medium", "low", ""] = ""
     score_notes: list[str] = []
     why_fit: str = ""
@@ -140,6 +141,12 @@ class Analysis(BaseModel):
     evidence: list[Evidence] = []
     data_gaps: list[str] = []
     demo: bool = False
+
+    @field_validator("prospect_type", mode="before")
+    @classmethod
+    def _ptype(cls, v):
+        v = str(v or "").strip().lower()
+        return v if v in ("buyer", "peer") else ""
 
     @field_validator("fit_score", mode="before")
     @classmethod
@@ -212,6 +219,7 @@ class Draft(BaseModel):
     title: str
     subject: str = ""
     body: str = ""
+    note: str = ""
 
 
 class LeadOut(BaseModel):
