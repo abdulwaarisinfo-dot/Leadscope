@@ -1,4 +1,8 @@
+import base64
+import hashlib
 import hmac
+import re
+import secrets
 import time
 from collections import defaultdict, deque
 
@@ -9,24 +13,42 @@ from .config import get_settings
 
 COOKIE = "ls_session"
 _attempts: dict[str, deque] = defaultdict(deque)
+EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]{2,}$")
+SCRYPT = (2**14, 8, 1)
 
 
-def _serializer() -> URLSafeTimedSerializer:
-    return URLSafeTimedSerializer(get_settings().secret_key, salt="leadscope-session")
+def normalize_email(email: str) -> str:
+    return (email or "").strip().lower()
 
 
-def auth_required() -> bool:
-    return bool(get_settings().app_password)
+def valid_email(email: str) -> bool:
+    return bool(EMAIL_RE.match(email)) and len(email) <= 320
 
 
-def check_password(candidate: str) -> bool:
+def hash_password(password: str) -> str:
+    salt = secrets.token_bytes(16)
+    n, r, p = SCRYPT
+    digest = hashlib.scrypt(password.encode(), salt=salt, n=n, r=r, p=p, dklen=32)
+    return "scrypt${}${}${}${}${}".format(n, r, p, base64.b64encode(salt).decode(), base64.b64encode(digest).decode())
+
+
+def verify_password(password: str, stored: str) -> bool:
+    try:
+        _, n, r, p, salt, digest = stored.split("$")
+        got = hashlib.scrypt(password.encode(), salt=base64.b64decode(salt), n=int(n), r=int(r), p=int(p), dklen=32)
+        return hmac.compare_digest(got, base64.b64decode(digest))
+    except (ValueError, TypeError):
+        return False
+
+
+def check_setup_code(candidate: str) -> bool:
     expected = get_settings().app_password
-    return bool(expected) and hmac.compare_digest(candidate.encode(), expected.encode())
+    return bool(expected) and hmac.compare_digest((candidate or "").encode(), expected.encode())
 
 
-def throttle(ip: str, limit: int = 8, window: int = 300) -> None:
+def throttle(key: str, limit: int = 8, window: int = 300) -> None:
     now = time.time()
-    q = _attempts[ip]
+    q = _attempts[key]
     while q and now - q[0] > window:
         q.popleft()
     if len(q) >= limit:
@@ -34,11 +56,15 @@ def throttle(ip: str, limit: int = 8, window: int = 300) -> None:
     q.append(now)
 
 
-def set_session(response: Response) -> None:
+def _serializer() -> URLSafeTimedSerializer:
+    return URLSafeTimedSerializer(get_settings().secret_key, salt="leadscope-session-v2")
+
+
+def set_session(response: Response, user_id: int) -> None:
     s = get_settings()
     response.set_cookie(
         COOKIE,
-        _serializer().dumps({"v": 1}),
+        _serializer().dumps({"u": user_id}),
         max_age=s.session_days * 86400,
         httponly=True,
         samesite="lax",
@@ -51,19 +77,12 @@ def clear_session(response: Response) -> None:
     response.delete_cookie(COOKIE, path="/")
 
 
-def has_valid_session(request: Request) -> bool:
+def session_user_id(request: Request) -> int | None:
     token = request.cookies.get(COOKIE)
     if not token:
-        return False
+        return None
     try:
-        _serializer().loads(token, max_age=get_settings().session_days * 86400)
-        return True
-    except BadSignature:
-        return False
-
-
-def require_auth(request: Request) -> None:
-    if not auth_required():
-        return
-    if not has_valid_session(request):
-        raise HTTPException(401, "Not signed in")
+        data = _serializer().loads(token, max_age=get_settings().session_days * 86400)
+        return int(data["u"])
+    except (BadSignature, KeyError, TypeError, ValueError):
+        return None
