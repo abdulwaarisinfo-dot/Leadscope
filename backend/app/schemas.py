@@ -1,0 +1,287 @@
+from datetime import datetime
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, PlainSerializer, field_validator
+
+
+def _iso(d: datetime | None) -> str | None:
+    return d.isoformat() + "Z" if d else None
+
+
+# All timestamps are stored as naive UTC and sent to the browser as ISO strings with a Z suffix.
+UTC = Annotated[datetime | None, PlainSerializer(_iso, return_type=str | None)]
+
+
+# ---------- Business profile ----------
+
+
+class ICP(BaseModel):
+    industries: list[str] = []
+    roles: list[str] = []
+    company_size: str = ""
+    regions: list[str] = []
+    pains: list[str] = []
+    disqualifiers: list[str] = []
+
+
+class ProfileIn(BaseModel):
+    business_name: str = ""
+    website_url: str = ""
+    sender_name: str = ""
+    what_we_do: str = ""
+    services: list[str] = []
+    offer_notes: str = ""
+    tone: str = "Direct, warm, short. No hype."
+    icp: ICP = ICP()
+    onboarded: bool = False
+
+
+class ProfileOut(ProfileIn):
+    model_config = ConfigDict(from_attributes=True)
+    updated_at: UTC = None
+
+
+class ProfileAnalyzeIn(BaseModel):
+    website_url: str = ""
+    description: str = ""
+
+
+class ProfileAnalyzeOut(BaseModel):
+    profile: ProfileIn
+    demo: bool = False
+    notes: list[str] = []
+
+
+# ---------- AI analysis (also the JSON contract with the model) ----------
+
+
+class Extracted(BaseModel):
+    full_name: str = ""
+    job_title: str = ""
+    company_name: str = ""
+    company_website: str = ""
+    location: str = ""
+
+
+class Evidence(BaseModel):
+    claim: str
+    source: Literal["profile", "website", "apollo", "your_profile", "inferred"] = "inferred"
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _coerce_source(cls, v):
+        allowed = {"profile", "website", "apollo", "your_profile", "inferred"}
+        return v if v in allowed else "inferred"
+
+
+class Message(BaseModel):
+    subject: str = ""
+    body: str = ""
+
+
+class FollowUp(BaseModel):
+    angle: str = ""
+    body: str = ""
+
+
+class Analysis(BaseModel):
+    extracted: Extracted = Extracted()
+    summary: str = ""
+    fit_score: int = 0
+    fit_label: Literal["strong", "possible", "weak"] = "possible"
+    why_fit: str = ""
+    pros: list[str] = []
+    cons: list[str] = []
+    pains: list[str] = []
+    approach: str = ""
+    offer: str = ""
+    linkedin_invite_note: str = ""
+    first_message: Message = Message()
+    follow_ups: list[FollowUp] = []
+    evidence: list[Evidence] = []
+    data_gaps: list[str] = []
+    demo: bool = False
+
+    @field_validator("fit_score", mode="before")
+    @classmethod
+    def _clamp_score(cls, v):
+        try:
+            return max(0, min(100, int(round(float(v)))))
+        except (TypeError, ValueError):
+            return 0
+
+    @field_validator("fit_label", mode="before")
+    @classmethod
+    def _coerce_label(cls, v):
+        return v if v in ("strong", "possible", "weak") else "possible"
+
+    @field_validator("linkedin_invite_note", mode="after")
+    @classmethod
+    def _trim_note(cls, v: str) -> str:
+        v = (v or "").strip()
+        if len(v) <= 300:
+            return v
+        cut = v[:300].rsplit(" ", 1)[0].rstrip(",;:- ")
+        return cut + "."
+
+
+# ---------- Leads ----------
+
+
+class LeadCreate(BaseModel):
+    profile_text: str = ""
+    linkedin_url: str = ""
+    company_website: str = ""
+    full_name: str = ""
+    job_title: str = ""
+    company_name: str = ""
+    email: str = ""
+    notes: str = ""
+    enrich: bool = False
+
+
+class LeadPatch(BaseModel):
+    full_name: str | None = None
+    job_title: str | None = None
+    company_name: str | None = None
+    company_website: str | None = None
+    linkedin_url: str | None = None
+    location: str | None = None
+    email: str | None = None
+    phone: str | None = None
+    notes: str | None = None
+    analysis: Analysis | None = None
+
+
+class ActivityOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+    id: int
+    created_at: UTC = None
+    kind: str
+    note: str = ""
+
+
+class ActionButton(BaseModel):
+    action: str
+    label: str
+    tone: Literal["primary", "default", "danger"] = "default"
+    days: int | None = None
+
+
+class Draft(BaseModel):
+    key: str
+    title: str
+    subject: str = ""
+    body: str = ""
+
+
+class LeadOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    created_at: UTC = None
+    updated_at: UTC = None
+    full_name: str = ""
+    job_title: str = ""
+    company_name: str = ""
+    company_website: str = ""
+    linkedin_url: str = ""
+    location: str = ""
+    email: str = ""
+    phone: str = ""
+    enrich_status: str = "none"
+    source: str = "paste"
+    notes: str = ""
+    analysis: Analysis | None = None
+    analysis_status: str = "none"
+    analysis_error: str = ""
+    stage: str = "new"
+    next_action: str | None = None
+    next_action_label: str = ""
+    next_action_at: UTC = None
+    followups_sent: int = 0
+    invite_sent_at: UTC = None
+    accepted_at: UTC = None
+    email_sent_at: UTC = None
+    linkedin_message_sent_at: UTC = None
+    contact_path: Literal["email_and_linkedin", "linkedin_only"] = "linkedin_only"
+    buttons: list[ActionButton] = []
+    more_actions: list[ActionButton] = []
+    drafts: list[Draft] = []
+
+
+class LeadDetail(LeadOut):
+    profile_text: str = ""
+    activities: list[ActivityOut] = []
+
+
+class ActionIn(BaseModel):
+    action: Literal[
+        "invite_sent",
+        "accepted",
+        "email_sent",
+        "message_sent",
+        "follow_up_sent",
+        "replied",
+        "call_booked",
+        "lost",
+        "snooze",
+        "reopen",
+    ]
+    days: int | None = Field(default=None, ge=1, le=60)
+
+
+class ImportResult(BaseModel):
+    created: int
+    skipped_duplicates: int
+    skipped_empty: int
+    errors: list[str] = []
+
+
+class QueueOut(BaseModel):
+    overdue: list[LeadOut] = []
+    today: list[LeadOut] = []
+    upcoming: list[LeadOut] = []
+    counts: dict[str, int] = {}
+
+
+# ---------- Settings ----------
+
+
+class SettingsOut(BaseModel):
+    llm_provider: str = ""
+    llm_model: str = ""
+    llm_configured: bool = False
+    llm_key_hint: str = ""
+    apollo_configured: bool = False
+    apollo_key_hint: str = ""
+    followup_gaps: list[int] = [3, 5, 7]
+    invite_check_days: int = 7
+    closeout_days: int = 7
+    auth_required: bool = False
+    demo_mode: bool = True
+
+
+class SettingsIn(BaseModel):
+    llm_provider: Literal["openai", "anthropic", ""] | None = None
+    llm_model: str | None = None
+    llm_api_key: str | None = None
+    clear_llm_key: bool = False
+    apollo_api_key: str | None = None
+    clear_apollo_key: bool = False
+    followup_gaps: list[int] | None = None
+    invite_check_days: int | None = Field(default=None, ge=1, le=60)
+    closeout_days: int | None = Field(default=None, ge=1, le=60)
+
+    @field_validator("followup_gaps")
+    @classmethod
+    def _gaps(cls, v):
+        if v is None:
+            return v
+        if not 1 <= len(v) <= 6 or any(d < 1 or d > 60 for d in v):
+            raise ValueError("Use 1 to 6 follow-up gaps, each between 1 and 60 days")
+        return v
+
+
+class LoginIn(BaseModel):
+    password: str
