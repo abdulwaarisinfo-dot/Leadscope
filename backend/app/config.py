@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     app_password: str = ""
     cookie_secure: bool = False
     session_days: int = 30
+    # Anyone can create an account unless this is false.
+    signup_open: bool = True
+    # How many AI calls a non-admin account may make on the server's own AI key before it must add its own. 0 = none.
+    free_credits: int = 0
 
     # Optional defaults. They can also be entered in the Settings screen, which takes priority.
     llm_provider: str = ""  # "openai" | "anthropic" | "" (demo mode)
