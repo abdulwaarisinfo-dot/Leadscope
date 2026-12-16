@@ -1,5 +1,6 @@
 "use client";
 
+import { AccountCard } from "@/components/AccountCard";
 import { CheckCircle2, Download, LogOut, Pencil } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -171,6 +172,8 @@ export default function SettingsPage() {
                 )}
               </div>
             </Card>
+
+            <AccountCard />
           </>
         )}
       </div>
