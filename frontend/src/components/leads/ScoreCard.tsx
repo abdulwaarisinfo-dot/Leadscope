@@ -61,6 +61,12 @@ export function ScoreCard({ lead }: { lead: LeadDetail }) {
         {confidenceText && <span className={cn("text-xs", a.confidence === "low" ? "font-medium text-amber-700" : "text-ink3")}>{confidenceText}</span>}
       </div>
 
+      {a.prospect_type === "peer" && (
+        <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900 ring-1 ring-inset ring-amber-200">
+          Peer, not a buyer. They sell what you sell. Do not pitch. A referral or partner chat is the best case.
+        </p>
+      )}
+
       {a.scorecard.length > 0 && (
         <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line">
           {a.scorecard.map((c) => (
