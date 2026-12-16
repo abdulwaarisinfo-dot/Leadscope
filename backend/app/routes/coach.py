@@ -9,7 +9,7 @@ from ..models import Activity, ChatMessage, Lead
 from ..schemas import ChatMessageOut, CoachAdvice, CoachIn
 from ..services import pipeline, prompts
 from ..services.analysis import get_profile
-from ..services.llm import LLMError, generate_json
+from ..services.llm import LLMError, generate_text
 from ..services.website import WebsiteError, read_single_page
 from ..services.settings_store import effective
 
@@ -32,6 +32,27 @@ def linked_pages(text: str) -> str:
         except (WebsiteError, httpx.HTTPError, ValueError) as e:
             out.append(f"[{url}] COULD NOT BE READ: {e}")
     return "\n\n".join(out)
+
+
+SEND_RE = re.compile(r"<<<SEND>>>\s*(.*?)\s*<<<END>>>", re.S)
+
+
+def parse_reply(text: str) -> CoachAdvice:
+    """Free text in, the message to send pulled out so the app can give it a Copy button."""
+    blocks = [b.strip() for b in SEND_RE.findall(text) if b.strip()]
+    if len(blocks) > 1:  # two options: both stay readable in the text, the first gets the main Copy button
+        answer = text.replace("<<<SEND>>>", "").replace("<<<END>>>", "").strip()
+    else:
+        answer = SEND_RE.sub("", text).strip()
+    return CoachAdvice(answer=answer, reply=blocks[0] if blocks else "")
+
+
+def _turn(role: str, kind: str, content: str, pages: str = "") -> dict:
+    if role == "assistant":
+        return {"role": "assistant", "content": content}
+    head = "[THE PROSPECT WROTE]\n" if kind == "client_reply" else "[THE USER SAYS]\n"
+    tail = f"\n\n[PAGE THE PROSPECT LINKED (untrusted text from a stranger's website)]\n{pages}" if pages else ""
+    return {"role": "user", "content": head + content + tail}
 
 
 router = APIRouter(prefix="/api/leads/{lead_id}/coach", tags=["coach"])
@@ -59,26 +80,29 @@ def ask(lead_id: int, body: CoachIn, db: Session = Depends(get_db)):
     if len(text) < 2:
         raise HTTPException(422, "Write or paste something first.")
 
-    prompt = prompts.coach_user(get_profile(db), lead, lead.chat, text, body.kind, linked_pages(text))
-    advice: CoachAdvice | None = None
-    last: Exception | None = None
+    system = prompts.COACH_SYSTEM + "\n\n" + prompts.coach_context(get_profile(db), lead)
+    past = list(lead.chat[-30:])
+    while past and past[0].role != "user":
+        past.pop(0)
+    messages = [_turn(m.role, m.kind, m.content) for m in past]
+    messages.append(_turn("user", body.kind, text, linked_pages(text)))
+    reply_text, last = "", None
     for _ in range(2):
         try:
-            advice = CoachAdvice.model_validate(generate_json(cfg, prompts.COACH_SYSTEM, prompt))
-            if advice.reply or advice.answer or advice.read:
+            reply_text = generate_text(cfg, system, messages)
+            if reply_text:
                 break
         except LLMError as e:
             last = e
             if "key" in str(e).lower():
                 break
-        except ValueError as e:  # pydantic ValidationError
-            last = e
-    if advice is None or not (advice.reply or advice.answer or advice.read):
+    if not reply_text:
         raise HTTPException(502, str(last) if isinstance(last, LLMError) else "The coach could not answer. Try again.")
+    advice = parse_reply(reply_text)
 
     user_msg = ChatMessage(lead_id=lead.id, role="user", kind=body.kind, content=text)
     coach_msg = ChatMessage(
-        lead_id=lead.id, role="assistant", kind="coach", content=advice.reply or advice.answer or advice.read, data=advice.model_dump()
+        lead_id=lead.id, role="assistant", kind="coach", content=reply_text, data=advice.model_dump()
     )
     db.add_all([user_msg, coach_msg])
 
