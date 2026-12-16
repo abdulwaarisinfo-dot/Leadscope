@@ -7,17 +7,19 @@ from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel, ValidationError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import SessionLocal
 from ..models import Activity, BusinessProfile, Lead
-from ..schemas import ICP, Analysis, Criterion, ProfileIn
+from ..scope import uid_of
+from ..schemas import ICP, Analysis, Criterion, ProfileAnalyzeIn, ProfileIn, Suggestions
 from . import demo, pipeline, prompts
 from .apollo import ApolloError, ApolloResult, match_person
 from .llm import LLMError, generate_json
-from .settings_store import EffectiveConfig, effective
-from .website import SiteSnapshot, WebsiteError, normalize_url, read_company_site
+from .settings_store import EffectiveConfig, charge, effective
+from .website import SiteSnapshot, WebsiteError, normalize_url, read_company_site, read_single_page
 
 log = logging.getLogger("leadscope")
 executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="analysis")
@@ -67,9 +69,10 @@ def website_from_text(text: str) -> str:
 
 
 def get_profile(db: Session) -> BusinessProfile:
-    profile = db.get(BusinessProfile, 1)
+    uid = uid_of(db)
+    profile = db.scalars(select(BusinessProfile).where(BusinessProfile.user_id == uid).order_by(BusinessProfile.id)).first()
     if profile is None:
-        profile = BusinessProfile(id=1, icp={}, services=[])
+        profile = BusinessProfile(user_id=uid, icp={}, services=[])
         db.add(profile)
         db.commit()
     return profile
@@ -197,6 +200,7 @@ def run_analysis(lead_id: int) -> None:
         lead = db.get(Lead, lead_id)
         if lead is None:
             return
+        db.info["uid"] = lead.user_id
         cfg = effective(db)
         profile = get_profile(db)
         lead.analysis_status, lead.analysis_error = "running", ""
@@ -235,6 +239,7 @@ def run_analysis(lead_id: int) -> None:
                 )
                 result.demo = False
                 apply_scoring(result, profile)
+                charge(db, cfg)
             else:
                 result = Analysis.model_validate(demo.demo_analysis(profile, lead, site))
         except LLMError as e:
@@ -294,36 +299,95 @@ def submit_analysis(lead_id: int) -> None:
 
 class BusinessResult(BaseModel):
     business_name: str = ""
+    sender_name: str = ""
+    sender_title: str = ""
     what_we_do: str = ""
     services: list[str] = []
     tone: str = "Direct, warm, short. No hype."
     offer_notes: str = ""
     icp: ICP = ICP()
+    suggestions: Suggestions = Suggestions()
 
 
-def analyze_business(db: Session, website_url: str, description: str) -> tuple[ProfileIn, bool, list[str]]:
+def _clean_list(items: list[str], limit: int = 12) -> list[str]:
+    out, seen = [], set()
+    for x in items or []:
+        x = " ".join(str(x).split())[:60]
+        if x and x.lower() not in seen:
+            seen.add(x.lower())
+            out.append(x)
+    return out[:limit]
+
+
+def analyze_business(db: Session, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggestions, bool, list[str], list[str]]:
+    """Understand the founder from every source they gave. Returns profile, suggestions, demo flag, notes, sources read."""
     cfg = effective(db)
     notes: list[str] = []
+    read: list[str] = []
+    description = body.description.strip()
     site: SiteSnapshot | None = None
-    url = normalize_url(website_url)
-    if website_url and not url:
+    url = normalize_url(body.website_url)
+    if body.website_url.strip() and not url:
         raise ValueError("That does not look like a website address.")
     if url:
         try:
             site = read_company_site(url)
+            read.append("Your website")
         except (WebsiteError, httpx.HTTPError) as e:
-            notes.append(f"Could not read the website ({e}). Describe your business below instead.")
-            if not description.strip():
-                raise ValueError(notes[-1]) from e
-    if not url and not description.strip():
-        raise ValueError("Enter your website address or describe your business.")
+            notes.append(f"Could not read your website ({e}).")
+
+    upwork_text = ""
+    upwork = body.upwork_url.strip()
+    if upwork:
+        host = (urlparse(normalize_url(upwork) or "").hostname or "").lower()
+        if not host.endswith("upwork.com"):
+            notes.append("That does not look like an Upwork link, so it was skipped.")
+        else:
+            try:
+                upwork_text = read_single_page(upwork)
+                read.append("Upwork profile")
+            except (WebsiteError, httpx.HTTPError):
+                notes.append("Upwork does not let tools read profiles. Paste your Upwork overview into the box instead and it will be used.")
+
+    linkedin_text = ""
+    linkedin = canonical_linkedin(body.linkedin_url)
+    if body.linkedin_url.strip():
+        if "linkedin.com/in/" not in linkedin:
+            notes.append("That does not look like a LinkedIn profile link, so it was skipped.")
+        elif cfg.apollo_api_key:
+            try:
+                person = match_person(cfg.apollo_api_key, linkedin_url=linkedin)
+            except ApolloError as e:
+                person = None
+                notes.append(f"LinkedIn lookup failed ({e}).")
+            if person:
+                linkedin_text = "\n".join(x for x in (person.name, person.title, person.headline, person.company, person.company_about, person.industry, person.location) if x)
+                read.append("LinkedIn profile")
+            elif not any("failed" in n for n in notes):
+                notes.append("Apollo found nothing for that LinkedIn profile. Paste your About section into the box instead.")
+        else:
+            notes.append("LinkedIn does not allow tools to read profiles. Paste your About section into the box instead, or add an Apollo key in Settings.")
+
+    if description:
+        read.append("What you pasted")
+    if not (site or upwork_text or linkedin_text or description):
+        raise ValueError(notes[-1] if notes else "Add your website, paste a short description of your business, or fill in the next steps by hand.")
 
     if cfg.llm_configured:
-        result = _validated(cfg, prompts.BUSINESS_SYSTEM, prompts.business_user(site.text if site else "", description, url), BusinessResult)
+        result = _validated(
+            cfg,
+            prompts.BUSINESS_SYSTEM,
+            prompts.business_user(site.text if site else "", description, url, upwork_text, linkedin_text),
+            BusinessResult,
+        )
+        charge(db, cfg)
         is_demo = False
     else:
         result = BusinessResult.model_validate(demo.demo_business(site, description, url))
         is_demo = True
-        notes.append(demo.DEMO_NOTE + " Fill in the fields below by hand.")
-    out = ProfileIn(**result.model_dump(), website_url=(site.url if site else url))
-    return out, is_demo, notes
+        notes.append(demo.DEMO_NOTE + " Fill in the steps by hand, or add an AI key in the last step.")
+    fields = result.model_dump(exclude={"suggestions"})
+    fields["services"] = _clean_list(fields["services"], 10)
+    out = ProfileIn(**fields, website_url=(site.url if site else url))
+    sug = Suggestions(**{k: _clean_list(v) for k, v in result.suggestions.model_dump().items()})
+    return out, sug, is_demo, notes, read
