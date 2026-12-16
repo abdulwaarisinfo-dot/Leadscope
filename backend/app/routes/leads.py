@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from ..db import get_db
 from ..models import Activity, Lead
-from ..schemas import ActionIn, ImportResult, LeadCreate, LeadDetail, LeadOut, LeadPatch
+from ..schemas import ActionIn, FitFeedbackIn, ImportResult, LeadCreate, LeadDetail, LeadOut, LeadPatch
 from ..services import pipeline
 from ..services.analysis import canonical_linkedin, enrich_lead, submit_analysis
 from ..services.apollo import ApolloError
@@ -241,6 +241,17 @@ def reanalyze(lead_id: int, db: Session = Depends(get_db)):
     lead.analysis_status, lead.analysis_error = "running", ""
     db.commit()
     submit_analysis(lead.id)
+    db.refresh(lead)
+    return lead_detail(lead)
+
+
+@router.put("/{lead_id}/fit-feedback", response_model=LeadDetail)
+def fit_feedback(lead_id: int, body: FitFeedbackIn, db: Session = Depends(get_db)):
+    """The user's verdict on the AI's score. Later analyses use recent verdicts as calibration examples."""
+    lead = _get(db, lead_id)
+    lead.fit_feedback = body.verdict
+    lead.fit_feedback_note = body.note.strip() if body.verdict else ""
+    db.commit()
     db.refresh(lead)
     return lead_detail(lead)
 
