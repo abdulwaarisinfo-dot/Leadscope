@@ -86,12 +86,16 @@ Rules:
 - what_we_do: 2 to 3 plain sentences. services: short names, max 8.
 - tone: one short line describing how this business sounds, based on its own copy. If unknown use "Direct, warm, short. No hype."
 - offer_notes: the strongest, most concrete thing this business could offer a new prospect in a first conversation (one or two sentences), based only on the input.
+- sender_name and sender_title: only if a LinkedIn or Upwork source states them. Otherwise empty.
+- suggestions: EXTRA ideas the founder can click to add, beyond what you put in the fields. services (up to 8 more services this kind of business commonly sells), industries (up to 8), roles (up to 8 buyer job titles), regions (up to 6, only if the input implies a market), pains (up to 8), disqualifiers (up to 5). Short, plain, no duplicates of what you already chose.
+- Sources: WEBSITE TEXT, UPWORK PROFILE and LINKEDIN are the founder's own pages. The pasted description is the founder's own words. Combine them. Prefer the founder's own words when sources disagree.
 - icp is a SUGGESTION the founder will edit: industries (2 to 4), roles (2 to 4 job titles who buy this), company_size (one short phrase), regions (only if the input implies them), pains (3 to 5 problems these buyers have that the services solve), disqualifiers (2 to 3 signs a company is a poor fit).
 
 Return ONLY a JSON object with exactly these keys:
 {
-  "business_name": "", "what_we_do": "", "services": [], "tone": "", "offer_notes": "",
-  "icp": {"industries": [], "roles": [], "company_size": "", "regions": [], "pains": [], "disqualifiers": []}
+  "business_name": "", "sender_name": "", "sender_title": "", "what_we_do": "", "services": [], "tone": "", "offer_notes": "",
+  "icp": {"industries": [], "roles": [], "company_size": "", "regions": [], "pains": [], "disqualifiers": []},
+  "suggestions": {"services": [], "industries": [], "roles": [], "regions": [], "pains": [], "disqualifiers": []}
 }"""
 
 
@@ -160,11 +164,17 @@ APOLLO
 {apollo_note or "(no Apollo data)"}"""
 
 
-def business_user(website_text: str, description: str, website_url: str) -> str:
+def business_user(website_text: str, description: str, website_url: str, upwork_text: str = "", linkedin_text: str = "") -> str:
     return f"""WEBSITE URL: {website_url or "(none)"}
 
 WEBSITE TEXT
 {website_text or "(not available)"}
+
+UPWORK PROFILE
+{upwork_text or "(not available)"}
+
+LINKEDIN (from Apollo, the founder's own profile)
+{linkedin_text or "(not available)"}
 
 FOUNDER'S OWN DESCRIPTION
 {description or "(none)"}"""
