@@ -77,3 +77,34 @@ def generate_json(cfg: EffectiveConfig, system: str, user: str) -> dict:
     except httpx.HTTPError as e:
         raise LLMError("Could not reach the AI provider. Check your connection and try again.") from e
     raise LLMError(f"Unknown AI provider: {cfg.llm_provider}")
+
+
+def generate_text(cfg: EffectiveConfig, system: str, messages: list[dict], max_tokens: int = 2000) -> str:
+    """Multi-turn chat, plain text out. messages alternate user/assistant and start with a user turn."""
+    if not cfg.llm_configured:
+        raise LLMError("No AI key is configured.")
+    try:
+        if cfg.llm_provider == "openai":
+            resp = httpx.post(
+                "https://api.openai.com/v1/chat/completions",
+                headers={"Authorization": f"Bearer {cfg.llm_api_key}"},
+                json={"model": cfg.llm_model, "messages": [{"role": "system", "content": system}, *messages], "max_completion_tokens": max_tokens},
+                timeout=120,
+            )
+            if resp.status_code >= 400:
+                raise _explain(resp, "OpenAI")
+            return (resp.json()["choices"][0]["message"]["content"] or "").strip()
+        if cfg.llm_provider == "anthropic":
+            resp = httpx.post(
+                "https://api.anthropic.com/v1/messages",
+                headers={"x-api-key": cfg.llm_api_key, "anthropic-version": "2023-06-01"},
+                json={"model": cfg.llm_model, "max_tokens": max_tokens, "system": system, "messages": messages},
+                timeout=120,
+            )
+            if resp.status_code >= 400:
+                raise _explain(resp, "Anthropic")
+            blocks = resp.json().get("content", [])
+            return "".join(b.get("text", "") for b in blocks if b.get("type") == "text").strip()
+    except httpx.HTTPError as e:
+        raise LLMError("Could not reach the AI provider. Check your connection and try again.") from e
+    raise LLMError(f"Unknown AI provider: {cfg.llm_provider}")
