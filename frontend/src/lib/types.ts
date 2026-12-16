@@ -163,6 +163,8 @@ export interface Settings {
   closeout_days: number;
   auth_required: boolean;
   demo_mode: boolean;
+  credits_left: number | null;
+  uses_server_key: boolean;
 }
 
 export interface ImportResult {
@@ -170,4 +172,36 @@ export interface ImportResult {
   skipped_duplicates: number;
   skipped_empty: number;
   errors: string[];
+}
+
+export interface AuthUser {
+  id: number;
+  email: string;
+  name: string;
+  is_admin: boolean;
+}
+
+export interface AuthStatus {
+  authenticated: boolean;
+  user: AuthUser | null;
+  first_user: boolean;
+  signup_open: boolean;
+  needs_setup_code: boolean;
+}
+
+export interface Suggestions {
+  services: string[];
+  industries: string[];
+  roles: string[];
+  regions: string[];
+  pains: string[];
+  disqualifiers: string[];
+}
+
+export interface ProfileAnalysis {
+  profile: Profile;
+  demo: boolean;
+  notes: string[];
+  read: string[];
+  suggestions: Suggestions;
 }
