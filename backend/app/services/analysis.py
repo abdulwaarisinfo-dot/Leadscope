@@ -12,6 +12,7 @@ from ..models import BusinessProfile, Lead
 from ..store import Db, get_database
 from ..schemas import ICP, Analysis, Criterion, ProfileAnalyzeIn, ProfileIn, SuggestIn, SuggestOut, Suggestions
 from . import demo, pipeline, prompts
+from . import apify
 from .apollo import ApolloError, ApolloResult, match_person
 from .llm import LLMError, generate_json
 from .settings_store import EffectiveConfig, charge, effective
@@ -113,6 +114,33 @@ def enrich_lead(db: Db, lead: Lead, cfg: EffectiveConfig) -> ApolloResult | None
     return result
 
 
+def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
+    """Read a pasted LinkedIn link through Apify when nothing else was given. Returns an error message, or "" when it
+    did not apply or worked. Only the owner account (the server's Apify secrets are the owner's) and only single adds:
+    pasted text, CSV imports and everything else behave exactly as before."""
+    env = get_settings()
+    if not (apify.configured(env) and lead.source == "paste" and lead.linkedin_url and lead.profile_data is None):
+        return ""
+    if len((lead.profile_text or "").strip()) >= 40:
+        return ""
+    owner = db.get_user(lead.user_id)
+    if not (owner and owner.is_admin):
+        return ""
+    try:
+        data = apify.fetch_profile(env, lead.linkedin_url)
+    except apify.ApifyError as e:
+        db.log(lead, "profile_fetch_failed", str(e))
+        return str(e)
+    lead.profile_data = data.as_document()
+    lead.full_name = lead.full_name or data.full_name
+    lead.job_title = lead.job_title or data.job_title
+    lead.company_name = lead.company_name or data.company_name
+    lead.location = lead.location or data.place()
+    lead.profile_text = data.to_text()
+    db.log(lead, "profile_fetched", "Read the LinkedIn profile automatically")
+    return ""
+
+
 def _maybe_enrich(db: Db, lead: Lead, cfg: EffectiveConfig) -> str:
     if not (lead.want_enrich and cfg.apollo_api_key) or lead.email or lead.enrich_status != "none":
         return ""
@@ -194,6 +222,9 @@ def run_analysis(lead_id: int) -> None:
         lead.analysis_status, lead.analysis_error = "running", ""
         db.commit()
 
+        apify_error = _maybe_fetch_profile(db, lead)
+        db.commit()
+
         apollo_note = _maybe_enrich(db, lead, cfg)
 
         site: SiteSnapshot | None = None
@@ -207,7 +238,9 @@ def run_analysis(lead_id: int) -> None:
                 site_error = str(e) or "The website could not be read."
 
         if not (len((lead.profile_text or "").strip()) >= 40 or lead.job_title or lead.company_name):
-            if not cfg.apollo_api_key:
+            if apify_error:
+                why = apify_error
+            elif not cfg.apollo_api_key:
                 why = "There is nothing to analyze yet. Paste the profile text, or add an Apollo key in Settings so a LinkedIn link is enough."
             else:
                 why = "Apollo could not find this person, so there is nothing to analyze. Paste their profile text instead."
