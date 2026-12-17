@@ -171,3 +171,13 @@ def test_a_broken_legacy_url_fails_loudly(anon, monkeypatch):
     with pytest.raises(RuntimeError, match="Copying your old database"):
         import_legacy_sql(d())
     assert d().meta.find_one({"_id": "legacy_import"}) is None  # not marked done, so it retries next start
+
+
+def test_id_clash_is_told_apart_from_a_unique_field_clash():
+    from pymongo.errors import DuplicateKeyError
+
+    from app.store import _is_id_clash
+
+    assert _is_id_clash(DuplicateKeyError("E11000 duplicate key error collection: leadscope.leads index: _id_ dup key: { _id: 5 }"))
+    assert not _is_id_clash(DuplicateKeyError("E11000 duplicate key error collection: leadscope.users index: email_1 dup key: { email: \"a@b.co\" }"))
+    assert not _is_id_clash(DuplicateKeyError("E11000 duplicate key error collection: leadscope.profiles index: user_id_1 dup key: { user_id: 5 }"))
