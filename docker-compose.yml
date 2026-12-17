@@ -1,15 +1,11 @@
 services:
   db:
-    image: postgres:16-alpine
+    image: mongo:7
     restart: unless-stopped
-    environment:
-      POSTGRES_USER: leadscope
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-leadscope}
-      POSTGRES_DB: leadscope
     volumes:
-      - dbdata:/var/lib/postgresql/data
+      - dbdata:/data/db
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U leadscope"]
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.runCommand({ ping: 1 }).ok"]
       interval: 5s
       retries: 10
 
@@ -18,7 +14,8 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://leadscope:${POSTGRES_PASSWORD:-leadscope}@db:5432/leadscope
+      MONGODB_URI: mongodb://db:27017
+      DATABASE_URL: ""
     depends_on:
       db:
         condition: service_healthy
