@@ -186,7 +186,6 @@ export interface AuthStatus {
   user: AuthUser | null;
   first_user: boolean;
   signup_open: boolean;
-  needs_setup_code: boolean;
 }
 
 export interface Suggestions {
