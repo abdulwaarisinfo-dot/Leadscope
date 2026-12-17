@@ -1,7 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 
-from ..scope import uid_of, user_db
+from ..scope import user_db
+from ..store import Db
 from ..schemas import ProfileAnalyzeIn, ProfileAnalyzeOut, ProfileIn, ProfileOut
 from ..services.analysis import analyze_business, get_profile
 from ..services.llm import LLMError
@@ -10,12 +10,12 @@ router = APIRouter(prefix="/api/profile", tags=["profile"])
 
 
 @router.get("", response_model=ProfileOut)
-def read_profile(db: Session = Depends(user_db)):
+def read_profile(db: Db = Depends(user_db)):
     return get_profile(db)
 
 
 @router.put("", response_model=ProfileOut)
-def save_profile(body: ProfileIn, db: Session = Depends(user_db)):
+def save_profile(body: ProfileIn, db: Db = Depends(user_db)):
     profile = get_profile(db)
     data = body.model_dump()
     for key, value in data.items():
@@ -26,7 +26,7 @@ def save_profile(body: ProfileIn, db: Session = Depends(user_db)):
 
 
 @router.post("/analyze", response_model=ProfileAnalyzeOut)
-def analyze(body: ProfileAnalyzeIn, db: Session = Depends(user_db)):
+def analyze(body: ProfileAnalyzeIn, db: Db = Depends(user_db)):
     try:
         profile, suggestions, demo, notes, read = analyze_business(db, body)
     except ValueError as e:
