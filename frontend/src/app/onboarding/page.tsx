@@ -426,7 +426,7 @@ function BusinessStep({ p, set, sug, hot }: { p: Profile; set: SetFn; sug: Sugge
         <Field label="In one or two sentences, what do you do and for whom?" hint="For example: We build AI receptionists for clinics so they never miss a patient call.">
           <Textarea autoGrow minRows={3} value={p.what_we_do} onChange={(e) => set("what_we_do", e.target.value)} />
         </Field>
-        <PillPicker label="What do you offer?" hint="Pick all that apply, or add your own." value={p.services} onChange={(v) => set("services", v)} suggestions={mergeSuggestions(sug.services, SERVICES, p.services)} highlight={hot.services} max={10} />
+        <PillPicker label="What do you offer?" hint="Pick all that apply, or add your own." value={p.services} onChange={(v) => set("services", v)} suggestions={mergeSuggestions(sug.services, SERVICES, p.services)} highlight={hot.services} field="services" />
         <div className="space-y-2.5">
           <Field label="What would you offer a new prospect first?" hint="A small, low-risk first step gets more replies than a full pitch.">
             <Textarea autoGrow minRows={2} value={p.offer_notes} onChange={(e) => set("offer_notes", e.target.value)} placeholder="For example: a free 2-week pilot" />
@@ -453,13 +453,13 @@ function CustomersStep({ p, setIcp, sug, hot }: { p: Profile; setIcp: <K extends
     <div>
       <Heading title="Who do you want to reach?" sub="The AI scores every lead against this. The clearer it is, the better the scores. Pick a few; you can change them any time." />
       <div className="space-y-8">
-        <PillPicker label="Industries" value={icp.industries} onChange={(v) => setIcp("industries", v)} suggestions={mergeSuggestions(sug.industries, INDUSTRIES, icp.industries)} highlight={hot.industries} max={6} />
-        <PillPicker label="Who buys? (job titles)" value={icp.roles} onChange={(v) => setIcp("roles", v)} suggestions={mergeSuggestions(sug.roles, ROLES, icp.roles)} highlight={hot.roles} max={6} />
+        <PillPicker label="Industries" value={icp.industries} onChange={(v) => setIcp("industries", v)} suggestions={mergeSuggestions(sug.industries, INDUSTRIES, icp.industries)} highlight={hot.industries} field="industries" />
+        <PillPicker label="Who buys? (job titles)" value={icp.roles} onChange={(v) => setIcp("roles", v)} suggestions={mergeSuggestions(sug.roles, ROLES, icp.roles)} highlight={hot.roles} field="roles" />
         <PillPicker label="Company size" hint="People who work there." single value={icp.company_size ? [icp.company_size] : []} onChange={(v) => setIcp("company_size", v[0] ?? "")} suggestions={SIZES} placeholder="Or type your own, for example 5 to 40" />
-        <PillPicker label="Where are they?" value={icp.regions} onChange={(v) => setIcp("regions", v)} suggestions={mergeSuggestions(sug.regions, REGIONS, icp.regions)} highlight={hot.regions} max={6} />
-        <PillPicker label="What problems do they have that you solve?" hint="These become the angle of every message." value={icp.pains} onChange={(v) => setIcp("pains", v)} suggestions={mergeSuggestions(sug.pains, PAINS, icp.pains)} highlight={hot.pains} max={6} />
+        <PillPicker label="Where are they?" value={icp.regions} onChange={(v) => setIcp("regions", v)} suggestions={mergeSuggestions(sug.regions, REGIONS, icp.regions)} highlight={hot.regions} field="regions" />
+        <PillPicker label="What problems do they have that you solve?" hint="These become the angle of every message." value={icp.pains} onChange={(v) => setIcp("pains", v)} suggestions={mergeSuggestions(sug.pains, PAINS, icp.pains)} highlight={hot.pains} field="pains" />
         {more ? (
-          <PillPicker label="Who is NOT a good fit?" hint="Leads matching these are scored low, so you do not waste time." value={icp.disqualifiers} onChange={(v) => setIcp("disqualifiers", v)} suggestions={mergeSuggestions(sug.disqualifiers, DISQUALIFIERS, icp.disqualifiers)} highlight={hot.disqualifiers} max={6} />
+          <PillPicker label="Who is NOT a good fit?" hint="Leads matching these are scored low, so you do not waste time." value={icp.disqualifiers} onChange={(v) => setIcp("disqualifiers", v)} suggestions={mergeSuggestions(sug.disqualifiers, DISQUALIFIERS, icp.disqualifiers)} highlight={hot.disqualifiers} field="disqualifiers" />
         ) : (
           <button type="button" onClick={() => setMore(true)} className="text-sm font-medium text-ink2 underline underline-offset-2 hover:text-ink">
             Add who is not a good fit (recommended)
