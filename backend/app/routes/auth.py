@@ -26,8 +26,6 @@ def status(request: Request, db: Db = Depends(get_db)):
         "user": UserOut.model_validate(user, from_attributes=True) if user else None,
         "first_user": first,
         "signup_open": get_settings().signup_open or first,
-        # Only the very first account on a server that already holds data needs the old APP_PASSWORD as a setup code.
-        "needs_setup_code": first and bool(get_settings().app_password) and db.has_legacy_data(),
     }
 
 
@@ -40,13 +38,7 @@ def signup(body: SignupIn, request: Request, response: Response, db: Db = Depend
     first = db.count_users() == 0
     if not first and not get_settings().signup_open:
         raise HTTPException(403, "Sign-ups are closed.")
-    legacy = first and db.has_legacy_data()
-    if legacy and get_settings().app_password and not security.check_setup_code(body.setup_code):
-        raise HTTPException(
-            403,
-            "That is not the setup password. It is the APP_PASSWORD value saved on your server (Render: Environment tab), "
-            "not the new password you are choosing for your account.",
-        )
+    legacy = first and db.has_legacy_data()  # data from before accounts existed goes to the first account, automatically
     if db.find_user_by_email(email):
         raise HTTPException(409, "An account with this email already exists. Log in instead.")
     user = User(email=email, name=body.name.strip(), password_hash=security.hash_password(body.password))
