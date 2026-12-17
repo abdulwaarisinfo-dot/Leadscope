@@ -1,3 +1,11 @@
+0.7.1
+- Upwork is removed from the backend (the profile reader no longer accepts or reads an Upwork link). The onboarding screen already had only website and LinkedIn.
+- Onboarding pill fields no longer stop you at 10 or 6 picks. Choose as many services, industries, job titles, regions, problems and "not a fit" items as you want.
+- Type in any of those fields and a dropdown suggests matches as you go (arrow keys and Enter work). The built-in list now holds about 1,000 items: services, industries, job titles, every country, major cities, customer problems and poor-fit reasons. Whatever you type can always be added as your own.
+- If your account has its own AI key (or you are the owner), the dropdown also asks the AI for more matches once you pause typing, so it can suggest things the built-in list does not have. Free server credits are not spent on this.
+- New route POST /api/profile/suggest (account-locked, 40 requests a minute per account). New tests in backend/tests/test_suggest.py.
+- The AI that reads your website may now return up to 12 services instead of 10.
+
 0.7.0
 - APP_PASSWORD is gone. Signup never asks for a setup password, on a fresh server or one holding pre-accounts data. That old data is attached to the first account that signs up, automatically. The setup-password field and text are removed from the signup page.
 - Privacy audit: every route was checked. All account data goes through one account-locked database handle. New tests walk every route the app exposes: each needs an account, each lead route refuses another account's lead, and lists, profile, templates, playbook, API keys, credits and deletion stay per account.
