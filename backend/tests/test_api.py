@@ -292,7 +292,7 @@ def test_profile_onboarding_demo_and_save(client, monkeypatch):
 def test_signup_login_logout_and_gate(anon):
     assert anon.get("/api/leads").status_code == 401
     st = anon.get("/api/auth/status").json()
-    assert st["authenticated"] is False and st["first_user"] is True and st["needs_setup_code"] is False
+    assert st["authenticated"] is False and st["first_user"] is True
     assert anon.post("/api/auth/signup", json={"email": "nope", "password": "longenough1"}).status_code == 422
     assert anon.post("/api/auth/signup", json={"email": "a@b.co", "password": "short"}).status_code == 422
     r = anon.post("/api/auth/signup", json={"name": "Ana", "email": "  Ana@Example.com ", "password": "longenough1"})
@@ -364,25 +364,25 @@ def test_accounts_cannot_see_or_touch_each_others_data(client, monkeypatch):
     assert client.get("/api/profile").json()["business_name"] == "Mine Ltd"
 
 
-def test_first_signup_adopts_data_from_before_accounts(anon, monkeypatch):
+def test_first_signup_adopts_data_from_before_accounts_without_any_setup_password(anon):
     from app.models import BusinessProfile, Lead
 
     d = get_database()
     d.profiles.insert_one(BusinessProfile(user_id=0, business_name="Old Co", onboarded=True).to_doc() | {"_id": 1})
     d.leads.insert_one(Lead(user_id=0, full_name="Old Lead", profile_text="x", analysis_status="done").to_doc() | {"_id": 1})
     d.settings.insert_one({"user_id": 0, "key": "apollo_api_key", "value": "plain", "secret": False})
-    monkeypatch.setattr(get_settings(), "app_password", "s3cret")
-    assert anon.get("/api/auth/status").json()["needs_setup_code"] is True
-    assert anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1"}).status_code == 403
-    bad = anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1", "setup_code": "wrong"})
-    assert bad.status_code == 403 and "APP_PASSWORD" in bad.json()["detail"]
-    r = anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1", "setup_code": "  s3cret \n"})
+    assert "needs_setup_code" not in anon.get("/api/auth/status").json()
+    r = anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1"})
     assert r.status_code == 200
     assert anon.get("/api/profile").json()["business_name"] == "Old Co"
     assert [l["full_name"] for l in anon.get("/api/leads").json()] == ["Old Lead"]
     uid = r.json()["user"]["id"]
     assert d.settings.find_one({"user_id": 0, "key": "apollo_api_key"}) is None
     assert d.settings.find_one({"user_id": uid, "key": "apollo_api_key"}) is not None
+    assert r.json()["user"]["is_admin"] is True
+    # A later account never gets the old data, and an old client still sending setup_code is harmless.
+    other = make_client("late@example.com")
+    assert other.get("/api/leads").json() == [] and other.get("/api/profile").json()["business_name"] == ""
 
 
 def test_server_key_is_for_admin_and_free_credits_only(client, monkeypatch):
