@@ -1,1 +1,4 @@
-main.py: clearer startup error when MONGODB_URI is missing or wrong.
+0.6.2
+- Login page no longer bounces you to sign-up. When no account exists yet it says so and links to "Create the first account".
+- Setup password field is now plain visible text with autofill disabled, so a browser cannot silently fill your new password into it. Spaces around it are ignored.
+- The wrong-setup-password message now says exactly what the value is and where to find it.
