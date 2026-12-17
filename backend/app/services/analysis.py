@@ -10,12 +10,12 @@ from pydantic import BaseModel, ValidationError
 from ..config import get_settings
 from ..models import BusinessProfile, Lead
 from ..store import Db, get_database
-from ..schemas import ICP, Analysis, Criterion, ProfileAnalyzeIn, ProfileIn, Suggestions
+from ..schemas import ICP, Analysis, Criterion, ProfileAnalyzeIn, ProfileIn, SuggestIn, SuggestOut, Suggestions
 from . import demo, pipeline, prompts
 from .apollo import ApolloError, ApolloResult, match_person
 from .llm import LLMError, generate_json
 from .settings_store import EffectiveConfig, charge, effective
-from .website import SiteSnapshot, WebsiteError, normalize_url, read_company_site, read_single_page
+from .website import SiteSnapshot, WebsiteError, normalize_url, read_company_site
 
 log = logging.getLogger("leadscope")
 executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="analysis")
@@ -305,6 +305,23 @@ def _clean_list(items: list[str], limit: int = 12) -> list[str]:
     return out[:limit]
 
 
+def suggest_terms(db: Db, body: SuggestIn) -> SuggestOut:
+    """Open-ended typing suggestions. Only when the account uses its own AI key (or is the owner): free server credits
+    are not spent on suggestions while someone types."""
+    cfg = effective(db)
+    if not cfg.llm_configured or cfg.uses_server_key:
+        return SuggestOut(items=[], ai=False)
+    profile = get_profile(db)
+    have = {h.strip().lower() for h in body.have}
+    typed = body.query.strip().lower()
+    raw = generate_json(cfg, prompts.SUGGEST_SYSTEM, prompts.suggest_user(body.field, body.query.strip(), body.have[:40], profile.what_we_do[:300]))
+    items = raw.get("items", []) if isinstance(raw, dict) else []
+    if not isinstance(items, list):
+        items = []
+    cleaned = [i for i in _clean_list([x for x in items if isinstance(x, str)], 8) if i.lower() not in have and i.lower() != typed]
+    return SuggestOut(items=cleaned, ai=True)
+
+
 def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggestions, bool, list[str], list[str]]:
     """Understand the founder from every source they gave. Returns profile, suggestions, demo flag, notes, sources read."""
     cfg = effective(db)
@@ -321,19 +338,6 @@ def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggest
             read.append("Your website")
         except (WebsiteError, httpx.HTTPError) as e:
             notes.append(f"Could not read your website ({e}).")
-
-    upwork_text = ""
-    upwork = body.upwork_url.strip()
-    if upwork:
-        host = (urlparse(normalize_url(upwork) or "").hostname or "").lower()
-        if not host.endswith("upwork.com"):
-            notes.append("That does not look like an Upwork link, so it was skipped.")
-        else:
-            try:
-                upwork_text = read_single_page(upwork)
-                read.append("Upwork profile")
-            except (WebsiteError, httpx.HTTPError):
-                notes.append("Upwork does not let tools read profiles. Paste your Upwork overview into the box instead and it will be used.")
 
     linkedin_text = ""
     linkedin = canonical_linkedin(body.linkedin_url)
@@ -356,14 +360,14 @@ def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggest
 
     if description:
         read.append("What you pasted")
-    if not (site or upwork_text or linkedin_text or description):
+    if not (site or linkedin_text or description):
         raise ValueError(notes[-1] if notes else "Add your website, paste a short description of your business, or fill in the next steps by hand.")
 
     if cfg.llm_configured:
         result = _validated(
             cfg,
             prompts.BUSINESS_SYSTEM,
-            prompts.business_user(site.text if site else "", description, url, upwork_text, linkedin_text),
+            prompts.business_user(site.text if site else "", description, url, linkedin_text),
             BusinessResult,
         )
         charge(db, cfg)
@@ -373,7 +377,7 @@ def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggest
         is_demo = True
         notes.append(demo.DEMO_NOTE + " Fill in the steps by hand, or add an AI key in the last step.")
     fields = result.model_dump(exclude={"suggestions"})
-    fields["services"] = _clean_list(fields["services"], 10)
+    fields["services"] = _clean_list(fields["services"], 12)
     out = ProfileIn(**fields, website_url=(site.url if site else url))
     sug = Suggestions(**{k: _clean_list(v) for k, v in result.suggestions.model_dump().items()})
     return out, sug, is_demo, notes, read
