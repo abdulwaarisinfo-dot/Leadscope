@@ -75,6 +75,10 @@ def next_id(d: Database, name: str) -> int:
     raise RuntimeError("unreachable")
 
 
+def _is_id_clash(e: DuplicateKeyError) -> bool:
+    return "index: _id_" in str(e)  # MongoDB names the index in the message, for example "... index: _id_ dup key: ..."
+
+
 class Db:
     def __init__(self, database: Database, uid: int | None = None) -> None:
         self.d = database
@@ -133,12 +137,16 @@ class Db:
         for obj in pending:
             if isinstance(obj, (Lead, BusinessProfile)) and self.uid is not None:
                 obj.user_id = self.uid
-            obj.id = next_id(self.d, obj.collection)
-            try:
-                self.d[obj.collection].insert_one(obj.to_doc())
-            except DuplicateKeyError:
-                obj.id = None  # not stored (for example a second account with the same email)
-                raise
+            for attempt in range(5):
+                obj.id = next_id(self.d, obj.collection)
+                try:
+                    self.d[obj.collection].insert_one(obj.to_doc())
+                    break
+                except DuplicateKeyError as e:
+                    if _is_id_clash(e) and attempt < 4:
+                        continue  # the counter was behind the stored ids; take the next number
+                    obj.id = None  # not stored (for example a second account with the same email)
+                    raise
             if isinstance(obj, Lead):
                 obj._new_activities, obj._new_chat = [], []
             obj.mark_clean()
@@ -238,12 +246,14 @@ class Db:
     def get_or_create_profile(self) -> BusinessProfile:
         uid = self.require_uid()
         doc = self.d.profiles.find_one({"user_id": uid})
-        if doc is None:
+        for _ in range(5):
+            if doc is not None:
+                break
             fresh = BusinessProfile(user_id=uid)
             fresh.id = next_id(self.d, "profiles")
             try:
                 self.d.profiles.insert_one(fresh.to_doc())
-            except DuplicateKeyError:  # another request created it first
+            except DuplicateKeyError:  # another request created it first, or the counter was behind the stored ids
                 pass
             doc = self.d.profiles.find_one({"user_id": uid})
         return self._load(BusinessProfile, doc)
