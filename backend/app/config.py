@@ -1,5 +1,6 @@
 from functools import lru_cache
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,7 +9,12 @@ class Settings(BaseSettings):
 
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    database_url: str = "sqlite:///./leadscope.db"
+    # MongoDB connection string (an Atlas "mongodb+srv://..." string works) and database name.
+    mongodb_uri: str = "mongodb://localhost:27017"
+    mongodb_db: str = "leadscope"
+    # Optional: the old SQL database (Postgres or SQLite) from before the MongoDB move. When set and MongoDB is
+    # still empty, its data is copied over once at startup. DATABASE_URL is accepted too so an existing deploy needs no new variable.
+    legacy_database_url: str = Field(default="", validation_alias=AliasChoices("LEGACY_DATABASE_URL", "DATABASE_URL"))
     secret_key: str = "dev-insecure-change-me"
     # When empty, the app is open (fine for local use). Set it before exposing the app to the internet.
     app_password: str = ""
