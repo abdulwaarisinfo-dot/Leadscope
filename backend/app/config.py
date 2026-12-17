@@ -16,8 +16,6 @@ class Settings(BaseSettings):
     # still empty, its data is copied over once at startup. DATABASE_URL is accepted too so an existing deploy needs no new variable.
     legacy_database_url: str = Field(default="", validation_alias=AliasChoices("LEGACY_DATABASE_URL", "DATABASE_URL"))
     secret_key: str = "dev-insecure-change-me"
-    # When empty, the app is open (fine for local use). Set it before exposing the app to the internet.
-    app_password: str = ""
     cookie_secure: bool = False
     session_days: int = 30
     # Anyone can create an account unless this is false.
