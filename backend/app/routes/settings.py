@@ -1,9 +1,7 @@
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
-from ..scope import uid_of, user_db
-from ..models import Lead
+from ..scope import user_db
+from ..store import Db
 from ..schemas import SettingsIn, SettingsOut
 from ..services import pipeline
 from ..services.llm import LLMError, generate_json
@@ -12,7 +10,7 @@ from ..services.settings_store import delete_value, effective, hint, set_value
 router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
-def build(db: Session) -> SettingsOut:
+def build(db: Db) -> SettingsOut:
     cfg = effective(db)
     return SettingsOut(
         llm_provider=cfg.llm_provider,
@@ -32,12 +30,12 @@ def build(db: Session) -> SettingsOut:
 
 
 @router.get("", response_model=SettingsOut)
-def get_settings_route(db: Session = Depends(user_db)):
+def get_settings_route(db: Db = Depends(user_db)):
     return build(db)
 
 
 @router.put("", response_model=SettingsOut)
-def update_settings(body: SettingsIn, db: Session = Depends(user_db)):
+def update_settings(body: SettingsIn, db: Db = Depends(user_db)):
     provider = body.llm_provider if body.llm_provider is not None else effective(db).llm_provider
     if body.llm_provider is not None:
         set_value(db, "llm_provider", body.llm_provider)
@@ -66,14 +64,14 @@ def update_settings(body: SettingsIn, db: Session = Depends(user_db)):
 
     # Cadence changes apply to existing leads straight away.
     cfg = effective(db)
-    for lead in db.scalars(select(Lead).where(Lead.stage.notin_(pipeline.TERMINAL))):
+    for lead in db.find_leads({"stage": {"$nin": list(pipeline.TERMINAL)}}):
         pipeline.refresh(lead, cfg)
     db.commit()
     return build(db)
 
 
 @router.post("/test-llm")
-def test_llm(db: Session = Depends(user_db)):
+def test_llm(db: Db = Depends(user_db)):
     cfg = effective(db)
     if not cfg.llm_configured:
         raise HTTPException(422, "Add an AI provider and key first.")
