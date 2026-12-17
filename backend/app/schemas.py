@@ -52,8 +52,18 @@ class ProfileOut(ProfileIn):
 class ProfileAnalyzeIn(BaseModel):
     website_url: str = ""
     linkedin_url: str = ""
-    upwork_url: str = ""
-    description: str = ""  # anything the founder pasted: LinkedIn About, Upwork overview, a short bio
+    description: str = ""  # anything the founder pasted: LinkedIn About, a short bio
+
+
+class SuggestIn(BaseModel):
+    field: Literal["services", "industries", "roles", "regions", "pains", "disqualifiers"]
+    query: str = Field(min_length=2, max_length=60)
+    have: list[str] = Field(default=[], max_length=80)
+
+
+class SuggestOut(BaseModel):
+    items: list[str] = []
+    ai: bool = False  # false when no AI is available to this account for typing suggestions
 
 
 class Suggestions(BaseModel):
@@ -69,7 +79,7 @@ class ProfileAnalyzeOut(BaseModel):
     profile: ProfileIn
     demo: bool = False
     notes: list[str] = []
-    read: list[str] = []  # which sources were actually read, e.g. "Your website", "Upwork profile"
+    read: list[str] = []  # which sources were actually read, e.g. "Your website", "LinkedIn profile"
     suggestions: Suggestions = Suggestions()
 
 
