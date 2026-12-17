@@ -1,6 +1,8 @@
 fastapi>=0.115
 uvicorn[standard]>=0.30
-sqlalchemy>=2.0
+sqlalchemy>=2.0  # only used to read an old SQL database once (see legacy_import.py)
+pymongo>=4.8
+dnspython>=2.6  # needed for Atlas "mongodb+srv://" connection strings
 pydantic>=2.7
 pydantic-settings>=2.3
 httpx>=0.27
