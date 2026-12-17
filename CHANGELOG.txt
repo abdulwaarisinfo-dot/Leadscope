@@ -1,5 +1,5 @@
 0.7.1
-- Upwork is removed from the backend (the profile reader no longer accepts or reads an Upwork link). The onboarding screen already had only website and LinkedIn.
+- Upwork is removed from the backend (the profile reader no longer accepts or reads an Upwork link). The onboarding screen now shows only website and LinkedIn.
 - Onboarding pill fields no longer stop you at 10 or 6 picks. Choose as many services, industries, job titles, regions, problems and "not a fit" items as you want.
 - Type in any of those fields and a dropdown suggests matches as you go (arrow keys and Enter work). The built-in list now holds about 1,000 items: services, industries, job titles, every country, major cities, customer problems and poor-fit reasons. Whatever you type can always be added as your own.
 - If your account has its own AI key (or you are the owner), the dropdown also asks the AI for more matches once you pause typing, so it can suggest things the built-in list does not have. Free server credits are not spent on this.
