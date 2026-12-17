@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, ArrowRight, Briefcase, Check, Globe, Linkedin, Loader2, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, Check, Globe, Linkedin, Loader2, Sparkles } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
@@ -262,14 +262,13 @@ const PROGRESS_LINES = ["Reading your pages", "Working out what you sell", "Find
 function SourcesStep({ p, editing, onAnalysis, onSkip, onContinue, setWebsite }: { p: Profile; editing: boolean; onAnalysis: (r: ProfileAnalysis) => void; onSkip: () => void; onContinue: () => void; setWebsite: (v: string) => void }) {
   const [site, setSite] = useState(p.website_url);
   const [linkedin, setLinkedin] = useState("");
-  const [upwork, setUpwork] = useState("");
   const [about, setAbout] = useState("");
   const [phase, setPhase] = useState<"input" | "working" | "result">("input");
   const [line, setLine] = useState(0);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ProfileAnalysis | null>(null);
   const [showAbout, setShowAbout] = useState(false);
-  const any = [site, linkedin, upwork, about].some((x) => x.trim());
+  const any = [site, linkedin, about].some((x) => x.trim());
 
   useEffect(() => {
     if (phase !== "working") return;
@@ -282,7 +281,7 @@ function SourcesStep({ p, editing, onAnalysis, onSkip, onContinue, setWebsite }:
     setPhase("working");
     setError("");
     try {
-      const r = await api.post<ProfileAnalysis>("/profile/analyze", { website_url: site, linkedin_url: linkedin, upwork_url: upwork, description: about });
+      const r = await api.post<ProfileAnalysis>("/profile/analyze", { website_url: site, linkedin_url: linkedin, description: about });
       setResult(r);
       onAnalysis(r);
       if (r.profile.website_url) setWebsite(r.profile.website_url);
@@ -349,7 +348,7 @@ function SourcesStep({ p, editing, onAnalysis, onSkip, onContinue, setWebsite }:
           )}
           {result.demo && <Banner tone="warn">AI is not connected yet, so we could not fill your profile automatically. You can still fill each step by hand, and connect AI in the last step.</Banner>}
           {showAbout && (
-            <Field label="Paste your About section or bio" hint="Open your LinkedIn or Upwork profile, copy the About text, paste it here, then try again.">
+            <Field label="Paste your About section or bio" hint="Open your LinkedIn profile, copy the About text, paste it here, then try again.">
               <Textarea autoGrow minRows={4} value={about} onChange={(e) => setAbout(e.target.value)} />
             </Field>
           )}
@@ -370,9 +369,8 @@ function SourcesStep({ p, editing, onAnalysis, onSkip, onContinue, setWebsite }:
       <div className="space-y-3">
         <SourceRow icon={<Globe className="h-[18px] w-[18px]" />} label="Website" placeholder="yourcompany.com" value={site} onChange={setSite} />
         <SourceRow icon={<Linkedin className="h-[18px] w-[18px]" />} label="LinkedIn profile" placeholder="linkedin.com/in/yourname" value={linkedin} onChange={setLinkedin} />
-        <SourceRow icon={<Briefcase className="h-[18px] w-[18px]" />} label="Upwork profile" placeholder="upwork.com/freelancers/~…" value={upwork} onChange={setUpwork} />
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-ink3">LinkedIn and Upwork do not allow tools to read their pages. If a link cannot be read, you can paste your About text instead. It works just as well.</p>
+      <p className="mt-3 text-xs leading-relaxed text-ink3">LinkedIn does not allow tools to read its pages. If a link cannot be read, you can paste your About text instead. It works just as well.</p>
 
       {showAbout ? (
         <Field label="Or paste a bio or About section" className="mt-5">
