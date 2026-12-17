@@ -1,0 +1,248 @@
+"""LinkedIn profile reading through Apify. Apify is always mocked: no network, no credits."""
+
+import json
+
+import httpx
+import pytest
+
+from app.config import get_settings
+from app.services import apify
+
+from .conftest import PROFILE_TEXT, make_client
+
+URL = "https://www.linkedin.com/in/sara-khan"
+ITEM = {
+    "firstName": "Sara", "lastName": "Khan", "headline": "Head of Operations at Brightline Dental",
+    "jobTitle": "Head of Operations", "companyName": "Brightline Dental", "location": "Lahore", "country": "Pakistan",
+    "publicIdentifier": "sara-khan", "about": "Running a four-clinic dental group. Missed calls hurt us.",
+    "experience": [{"title": "Head of Operations", "companyName": "Brightline Dental", "startDate": "2021"}],
+    "education": [{"schoolName": "LUMS", "degree": "MBA"}], "skills": ["Operations", {"name": "Hiring"}],
+    "certifications": [], "languages": ["English", "Urdu"],
+    "companyLinkedinUrl": "https://www.linkedin.com/company/brightline", "profilePicture": "https://img.example/sara.jpg",
+}
+
+
+class FakeApify:
+    """Plays Apify's API. `items` is what the dataset returns; `status` is the run's final status."""
+
+    def __init__(self, items=None, status="SUCCEEDED", polls_running=1, fail_at=None, fail_code=0):
+        self.items, self.status, self.polls_running = [ITEM] if items is None else items, status, polls_running
+        self.fail_at, self.fail_code = fail_at, fail_code
+        self.calls, self.inputs, self.headers, self.aborted, self._polls = [], [], [], False, 0
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        self.calls.append((request.method, path))
+        self.headers.append(dict(request.headers))
+        if self.fail_at and self.fail_at in path:
+            if self.fail_code == 0:
+                raise httpx.ConnectError("boom")
+            return httpx.Response(self.fail_code, json={"error": {"message": "secret-detail"}})
+        if request.method == "POST" and path.endswith("/runs"):
+            self.inputs.append(json.loads(request.content))
+            return httpx.Response(201, json={"data": {"id": "run1", "status": "READY", "defaultDatasetId": "ds1"}})
+        if request.method == "POST" and path.endswith("/abort"):
+            self.aborted = True
+            return httpx.Response(200, json={"data": {}})
+        if path.endswith("/actor-runs/run1"):
+            self._polls += 1
+            st = "RUNNING" if self._polls <= self.polls_running else self.status
+            return httpx.Response(200, json={"data": {"id": "run1", "status": st, "defaultDatasetId": "ds1"}})
+        if path.endswith("/items"):
+            return httpx.Response(200, json=self.items)
+        return httpx.Response(404, json={})
+
+
+@pytest.fixture()
+def env(monkeypatch):
+    s = get_settings()
+    for k, v in {
+        "apify_api_token": "apify_api_SECRETTOKEN", "apify_linkedin_cookies": json.dumps([{"name": "li_at", "value": "SECRETCOOKIE"}]),
+        "apify_user_agent": "Mozilla/5.0 test", "apify_proxy_country": "us", "apify_timeout_seconds": 60, "apify_actor_id": "curious_coder/linkedin-profile-scraper",
+    }.items():
+        monkeypatch.setattr(s, k, v)
+    monkeypatch.setattr(apify, "_sleep", lambda s: None)
+    return s
+
+
+def serve(monkeypatch, fake):
+    monkeypatch.setattr(apify, "_transport", httpx.MockTransport(fake))
+    return fake
+
+
+# ---------- URL validation ----------
+
+
+@pytest.mark.parametrize("raw", ["https://www.linkedin.com/in/sara-khan", "http://linkedin.com/in/sara-khan/?x=1", "https://pk.linkedin.com/in/sara-khan#a"])
+def test_valid_profile_urls(raw):
+    assert apify.valid_profile_url(raw) == URL
+
+
+@pytest.mark.parametrize("raw", ["", "sara", "https://example.com/in/sara", "https://www.linkedin.com/company/acme", "https://www.linkedin.com/in/", "javascript:alert(1)"])
+def test_invalid_profile_urls(raw, env, monkeypatch):
+    assert apify.valid_profile_url(raw) == ""
+    fake = serve(monkeypatch, FakeApify())
+    with pytest.raises(apify.ApifyError, match="does not look like a LinkedIn profile"):
+        apify.fetch_profile(env, raw)
+    assert fake.calls == []  # nothing was sent to Apify
+
+
+# ---------- the service ----------
+
+
+def test_success_sends_the_documented_input_and_normalizes(env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify())
+    d = apify.fetch_profile(env, URL)
+    assert fake.inputs == [{"cookie": [{"name": "li_at", "value": "SECRETCOOKIE"}], "urls": [URL], "userAgent": "Mozilla/5.0 test", "proxy": {"useApifyProxy": True, "apifyProxyCountry": "US"}}]
+    assert ("POST", "/v2/acts/curious_coder~linkedin-profile-scraper/runs") in fake.calls
+    assert fake.headers[0]["authorization"] == "Bearer apify_api_SECRETTOKEN"
+    assert (d.first_name, d.last_name, d.job_title, d.company_name, d.location, d.country) == ("Sara", "Khan", "Head of Operations", "Brightline Dental", "Lahore", "Pakistan")
+    assert d.full_name == "Sara Khan" and d.public_identifier == "sara-khan" and d.profile_url == URL
+    assert d.experience == ["Head of Operations, Brightline Dental (2021 to present)"] and d.education == ["LUMS, MBA"]
+    assert d.skills == ["Operations", "Hiring"] and d.languages == ["English", "Urdu"] and d.certifications == []
+    assert d.company_linkedin_url.endswith("/company/brightline") and d.profile_picture_url == "https://img.example/sara.jpg"
+    assert d.raw["firstName"] == "Sara"
+    text = d.to_text()
+    assert "Sara Khan, Head of Operations at Brightline Dental" in text and "Skills: Operations; Hiring" in text and "sara.jpg" not in text
+
+
+def test_missing_optional_fields_stay_empty_and_nothing_is_invented(env, monkeypatch):
+    serve(monkeypatch, FakeApify(items=[{"fullName": "Omar Sheikh", "headline": "Founder"}]))
+    d = apify.fetch_profile(env, URL)
+    assert d.full_name == "Omar Sheikh" and d.headline == "Founder"
+    assert d.job_title == "" and d.company_name == "" and d.location == "" and d.about == ""
+    assert d.experience == d.education == d.skills == d.certifications == d.languages == []
+    assert d.profile_url == URL and d.public_identifier == "sara-khan"
+    assert "Skills" not in d.to_text() and "Location" not in d.to_text()
+
+
+def test_current_job_comes_from_the_first_position_when_not_given_directly(env, monkeypatch):
+    serve(monkeypatch, FakeApify(items=[{"firstName": "A", "positions": [{"title": "CTO", "companyName": "Acme"}]}]))
+    d = apify.fetch_profile(env, URL)
+    assert (d.job_title, d.company_name) == ("CTO", "Acme")
+
+
+def test_empty_dataset_and_error_items(env, monkeypatch):
+    serve(monkeypatch, FakeApify(items=[]))
+    with pytest.raises(apify.ApifyError, match="returned no data"):
+        apify.fetch_profile(env, URL)
+    serve(monkeypatch, FakeApify(items=[{"error": "Profile not found"}]))
+    with pytest.raises(apify.ApifyError, match="no readable details"):
+        apify.fetch_profile(env, URL)
+
+
+@pytest.mark.parametrize("code,text", [(401, "rejected the API token"), (402, "out of credit"), (403, "refused access"), (404, "could not find the Actor"), (429, "rate limit"), (400, "rejected the request"), (500, r"error \(500\)")])
+def test_apify_http_errors_are_clear_and_never_leak_secrets(env, monkeypatch, code, text):
+    serve(monkeypatch, FakeApify(fail_at="/runs", fail_code=code))
+    with pytest.raises(apify.ApifyError, match=text) as e:
+        apify.fetch_profile(env, URL)
+    for secret in ("SECRETTOKEN", "SECRETCOOKIE", "secret-detail"):
+        assert secret not in str(e.value)
+
+
+def test_network_failure(env, monkeypatch):
+    serve(monkeypatch, FakeApify(fail_at="/runs", fail_code=0))
+    with pytest.raises(apify.ApifyError, match="Could not reach Apify") as e:
+        apify.fetch_profile(env, URL)
+    assert "SECRET" not in str(e.value)
+
+
+def test_actor_failure_and_actor_timeout(env, monkeypatch):
+    serve(monkeypatch, FakeApify(status="FAILED"))
+    with pytest.raises(apify.ApifyError, match="reading failed"):
+        apify.fetch_profile(env, URL)
+    serve(monkeypatch, FakeApify(status="TIMED-OUT"))
+    with pytest.raises(apify.ApifyError, match="took too long"):
+        apify.fetch_profile(env, URL)
+
+
+def test_our_own_deadline_stops_the_run(env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify(polls_running=10_000))
+    t = iter(range(0, 100_000, 50))
+    monkeypatch.setattr(apify, "_clock", lambda: next(t))
+    with pytest.raises(apify.ApifyError, match="took too long"):
+        apify.fetch_profile(env, URL)
+    assert fake.aborted
+
+
+def test_missing_token_cookies_and_user_agent(env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify())
+    monkeypatch.setattr(env, "apify_linkedin_cookies", "")
+    with pytest.raises(apify.ApifyError, match="APIFY_LINKEDIN_COOKIES"):
+        apify.fetch_profile(env, URL)
+    monkeypatch.setattr(env, "apify_linkedin_cookies", "not json")
+    with pytest.raises(apify.ApifyError, match="not a JSON list"):
+        apify.fetch_profile(env, URL)
+    monkeypatch.setattr(env, "apify_linkedin_cookies", '[{"name":"li_at"}]')
+    monkeypatch.setattr(env, "apify_user_agent", "")
+    with pytest.raises(apify.ApifyError, match="APIFY_USER_AGENT"):
+        apify.fetch_profile(env, URL)
+    monkeypatch.setattr(env, "apify_api_token", "")
+    with pytest.raises(apify.ApifyError, match="APIFY_API_TOKEN"):
+        apify.fetch_profile(env, URL)
+    assert fake.calls == []
+
+
+# ---------- inside the app ----------
+
+
+def add(client, **body):
+    r = client.post("/api/leads", json=body)
+    assert r.status_code == 201, r.text
+    return client.get(f"/api/leads/{r.json()['id']}").json()
+
+
+def test_url_only_lead_is_filled_from_apify_then_analyzed(client, env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify())
+    lead = add(client, linkedin_url=URL)
+    assert len(fake.inputs) == 1
+    assert lead["full_name"] == "Sara Khan" and lead["job_title"] == "Head of Operations" and lead["company_name"] == "Brightline Dental"
+    assert lead["location"] == "Lahore, Pakistan" and lead["analysis_status"] == "done"
+    assert "Details from LinkedIn" in lead["profile_text"] and "four-clinic dental group" in lead["profile_text"]
+    assert any(a["kind"] == "profile_fetched" for a in lead["activities"])
+    assert "SECRETTOKEN" not in json.dumps(lead) and "SECRETCOOKIE" not in json.dumps(lead)
+
+
+def test_pasted_text_never_calls_apify(client, env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify())
+    lead = add(client, profile_text=PROFILE_TEXT, linkedin_url=URL)
+    assert fake.calls == [] and lead["analysis_status"] == "done" and lead["full_name"]
+
+
+def test_apify_failure_gives_a_clear_message_on_the_lead(client, env, monkeypatch):
+    serve(monkeypatch, FakeApify(status="FAILED"))
+    lead = add(client, linkedin_url=URL)
+    assert lead["analysis_status"] == "failed" and "reading failed" in lead["analysis_error"]
+    assert any(a["kind"] == "profile_fetch_failed" for a in lead["activities"])
+    assert "SECRET" not in json.dumps(lead)
+
+
+def test_a_failed_read_does_not_block_the_existing_name_and_company_path(client, env, monkeypatch):
+    serve(monkeypatch, FakeApify(status="FAILED"))
+    lead = add(client, linkedin_url=URL, full_name="Sara Khan", company_name="Brightline Dental")
+    assert lead["analysis_status"] == "done"
+
+
+def test_off_by_default_and_other_accounts_never_use_the_owner_secrets(client, env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify())
+    other = make_client("someone@example.com")
+    lead = add(other, linkedin_url=URL)
+    assert fake.calls == [] and lead["analysis_status"] == "failed"
+    monkeypatch.setattr(env, "apify_api_token", "")
+    lead = add(client, linkedin_url="https://www.linkedin.com/in/other-person")
+    assert fake.calls == [] and lead["analysis_status"] == "failed"  # same message as before this feature
+
+
+def test_csv_import_is_unchanged(client, env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify())
+    csv = "full_name,job_title,company_name,linkedin_url\nSara Khan,Head of Operations,Brightline,https://www.linkedin.com/in/sara-khan\nOmar,,,https://www.linkedin.com/in/omar\n"
+    r = client.post("/api/leads/import", files={"file": ("l.csv", csv, "text/csv")}, data={"analyze": "true"})
+    assert r.status_code == 200 and r.json()["created"] == 2
+    assert fake.calls == []
+
+
+def test_the_token_and_cookies_are_never_in_any_api_response(client, env, monkeypatch):
+    serve(monkeypatch, FakeApify())
+    add(client, linkedin_url=URL)
+    for path in ("/api/settings", "/api/profile", "/api/auth/status", "/api/leads"):
+        assert "SECRET" not in client.get(path).text
