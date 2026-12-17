@@ -630,22 +630,18 @@ def test_onboarding_reads_every_source_it_can_and_says_what_it_could_not(client,
     monkeypatch.setattr("app.services.analysis.generate_json", fake)
     monkeypatch.setattr("app.services.analysis.read_company_site", lambda url: website.SiteSnapshot(url="https://flintel.example", title="Flintel", description="AI", text="We build AI assistants for clinics."))
 
-    def upwork_blocked(url, limit=6000):
-        raise website.WebsiteError("The site answered with an error (403).")
-
-    monkeypatch.setattr("app.services.analysis.read_single_page", upwork_blocked)
-    r = client.post("/api/profile/analyze", json={"website_url": "flintel.example", "upwork_url": "https://www.upwork.com/freelancers/~abc", "linkedin_url": "https://linkedin.com/in/hamza", "description": "I run Flintel."})
+    r = client.post("/api/profile/analyze", json={"website_url": "flintel.example", "linkedin_url": "https://linkedin.com/in/hamza", "description": "I run Flintel."})
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["read"] == ["Your website", "What you pasted"]
-    assert any("Upwork does not let tools read" in n for n in d["notes"]) and any("LinkedIn does not allow" in n for n in d["notes"])
+    assert any("LinkedIn does not allow" in n for n in d["notes"])
     assert d["profile"]["sender_name"] == "Hamza Ali" and d["profile"]["services"] == ["AI chatbots", "Voice agents"]
     assert d["suggestions"]["services"] == ["WhatsApp bots", "CRM setup"] and d["suggestions"]["pains"] == ["Missed calls"]
     assert "We build AI assistants for clinics." in seen["user"] and "I run Flintel." in seen["user"]
 
     # a link that cannot be read and no pasted text is a clear error, not a silent empty profile
-    r2 = client.post("/api/profile/analyze", json={"upwork_url": "https://www.upwork.com/freelancers/~abc"})
-    assert r2.status_code == 422 and "Upwork" in r2.json()["detail"]
+    r2 = client.post("/api/profile/analyze", json={"linkedin_url": "https://linkedin.com/in/hamza"})
+    assert r2.status_code == 422 and "LinkedIn" in r2.json()["detail"]
     # LinkedIn goes through Apollo only when the account has an Apollo key
     client.put("/api/settings", json={"apollo_api_key": "ap-key"})
     monkeypatch.setattr("app.services.analysis.match_person", lambda key, **k: apollo.ApolloResult(name="Hamza Ali", title="Founder", company="Flintel", headline="Building AI assistants"))
