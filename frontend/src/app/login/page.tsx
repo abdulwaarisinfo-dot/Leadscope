@@ -21,7 +21,6 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (status?.authenticated) router.replace("/");
-    else if (status?.first_user) router.replace("/signup");
   }, [status, router]);
 
   const submit = async (e: FormEvent) => {
@@ -56,6 +55,15 @@ export default function LoginPage() {
       }
     >
       <form onSubmit={submit} className="space-y-4">
+        {status?.first_user && (
+          <div className="rounded-xl border border-line bg-sunken p-3 text-sm text-ink2">
+            No account exists on this server yet, so there is nothing to log in to.{" "}
+            <Link href="/signup" className="font-medium text-ink underline underline-offset-2">
+              Create the first account
+            </Link>
+            .
+          </div>
+        )}
         <Field label="Email">
           <Input type="email" autoFocus autoComplete="email" inputMode="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@company.com" />
         </Field>
