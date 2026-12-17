@@ -3,11 +3,9 @@ import hashlib
 from dataclasses import dataclass
 
 from cryptography.fernet import Fernet, InvalidToken
-from sqlalchemy.orm import Session
 
 from ..config import get_settings
-from ..models import KV, User
-from ..scope import uid_of
+from ..store import Db
 
 DEFAULT_MODELS = {"openai": "gpt-4o-mini", "anthropic": "claude-sonnet-5-5"}
 DEFAULT_GAPS = [3, 5, 7]
@@ -18,35 +16,25 @@ def _fernet() -> Fernet:
     return Fernet(base64.urlsafe_b64encode(digest))
 
 
-def _key(db: Session, key: str) -> str:
-    return f"u{uid_of(db)}:{key}"
-
-
-def get_value(db: Session, key: str) -> str | None:
-    row = db.get(KV, _key(db, key))
+def get_value(db: Db, key: str) -> str | None:
+    row = db.kv_get(key)
     if row is None:
         return None
-    if row.secret:
+    value, secret = row
+    if secret:
         try:
-            return _fernet().decrypt(row.value.encode()).decode()
+            return _fernet().decrypt(value.encode()).decode()
         except InvalidToken:
             return None
-    return row.value
+    return value
 
 
-def set_value(db: Session, key: str, value: str, secret: bool = False) -> None:
-    stored = _fernet().encrypt(value.encode()).decode() if secret else value
-    row = db.get(KV, _key(db, key))
-    if row is None:
-        db.add(KV(key=_key(db, key), value=stored, secret=secret))
-    else:
-        row.value, row.secret = stored, secret
+def set_value(db: Db, key: str, value: str, secret: bool = False) -> None:
+    db.kv_set(key, _fernet().encrypt(value.encode()).decode() if secret else value, secret)
 
 
-def delete_value(db: Session, key: str) -> None:
-    row = db.get(KV, _key(db, key))
-    if row is not None:
-        db.delete(row)
+def delete_value(db: Db, key: str) -> None:
+    db.kv_del(key)
 
 
 @dataclass
@@ -73,9 +61,9 @@ def _int(v: str | None, default: int) -> int:
         return default
 
 
-def effective(db: Session) -> EffectiveConfig:
+def effective(db: Db) -> EffectiveConfig:
     env = get_settings()
-    user = db.get(User, uid_of(db))
+    user = db.get_user(db.require_uid())
     admin = bool(user and user.is_admin)
     credits_left = None if admin else max(0, env.free_credits - (user.credits_used if user else 0))
     server_ok = admin or bool(credits_left)
@@ -109,13 +97,13 @@ def effective(db: Session) -> EffectiveConfig:
     )
 
 
-def charge(db: Session, cfg: EffectiveConfig) -> None:
-    """Count one AI call against the free credits when the server's key paid for it."""
+def charge(db: Db, cfg: EffectiveConfig) -> None:
+    """Count one AI call against the free credits when the server's key paid for it. Atomic, so parallel calls all count."""
     if cfg.uses_server_key:
-        user = db.get(User, uid_of(db))
-        if user:
-            user.credits_used += 1
-            db.commit()
+        db.inc_credits(db.require_uid())
+        user = db.get_user(db.require_uid())
+        if user is not None:
+            db.refresh(user)
 
 
 def hint(secret: str) -> str:
