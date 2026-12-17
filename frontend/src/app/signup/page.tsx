@@ -29,7 +29,6 @@ export default function SignupPage() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [code, setCode] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const s = strength(password);
@@ -43,7 +42,7 @@ export default function SignupPage() {
     setBusy(true);
     setError("");
     try {
-      await api.post("/auth/signup", { name, email, password, setup_code: code });
+      await api.post("/auth/signup", { name, email, password });
       await afterAuth();
       router.replace("/");
     } catch (err) {
@@ -70,12 +69,6 @@ export default function SignupPage() {
         <Banner tone="warn">Sign-ups are closed on this server.</Banner>
       ) : (
         <form onSubmit={submit} className="space-y-4">
-          {status?.needs_setup_code && (
-            <Banner tone="info">
-              This server already holds leads from before accounts existed. To claim them, enter the setup password below. It is the value of
-              <b> APP_PASSWORD </b> saved on your server (on Render: your service, Environment tab). It is not the password you are choosing for your account.
-            </Banner>
-          )}
           <Field label="Your name">
             <Input autoFocus autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Hamza Ali" />
           </Field>
@@ -95,29 +88,12 @@ export default function SignupPage() {
               </span>
             )}
           </Field>
-          {status?.needs_setup_code && (
-            <Field label="Setup password (APP_PASSWORD from your server)" hint="Shown as you type so you can check it. Pasting with extra spaces is fine.">
-              <Input
-                type="text"
-                name="server-setup-code"
-                autoComplete="off"
-                autoCapitalize="off"
-                autoCorrect="off"
-                spellCheck={false}
-                data-1p-ignore
-                data-lpignore="true"
-                value={code}
-                onChange={(e) => setCode(e.target.value)}
-                placeholder="Paste it from Render"
-              />
-            </Field>
-          )}
           {error && (
             <p role="alert" className="text-sm text-bad">
               {error}
             </p>
           )}
-          <Button type="submit" variant="primary" loading={busy} disabled={!email || password.length < 8 || (!!status?.needs_setup_code && !code)} className="h-10 w-full">
+          <Button type="submit" variant="primary" loading={busy} disabled={!email || password.length < 8} className="h-10 w-full">
             Create account
           </Button>
         </form>
