@@ -361,7 +361,6 @@ class SignupIn(BaseModel):
     name: str = Field(default="", max_length=200)
     email: str = Field(max_length=320)
     password: str = Field(min_length=8, max_length=200)
-    setup_code: str = Field(default="", max_length=200)
 
 
 class PasswordIn(BaseModel):
