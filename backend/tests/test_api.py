@@ -374,8 +374,9 @@ def test_first_signup_adopts_data_from_before_accounts(anon, monkeypatch):
     monkeypatch.setattr(get_settings(), "app_password", "s3cret")
     assert anon.get("/api/auth/status").json()["needs_setup_code"] is True
     assert anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1"}).status_code == 403
-    assert anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1", "setup_code": "wrong"}).status_code == 403
-    r = anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1", "setup_code": "s3cret"})
+    bad = anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1", "setup_code": "wrong"})
+    assert bad.status_code == 403 and "APP_PASSWORD" in bad.json()["detail"]
+    r = anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1", "setup_code": "  s3cret \n"})
     assert r.status_code == 200
     assert anon.get("/api/profile").json()["business_name"] == "Old Co"
     assert [l["full_name"] for l in anon.get("/api/leads").json()] == ["Old Lead"]
