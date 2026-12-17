@@ -1,4 +1,26 @@
-0.6.2
-- Login page no longer bounces you to sign-up. When no account exists yet it says so and links to "Create the first account".
-- Setup password field is now plain visible text with autofill disabled, so a browser cannot silently fill your new password into it. Spaces around it are ignored.
-- The wrong-setup-password message now says exactly what the value is and where to find it.
+0.7.0
+- APP_PASSWORD is gone. Signup never asks for a setup password, on a fresh server or one holding pre-accounts data. That old data is attached to the first account that signs up, automatically. The setup-password field and text are removed from the signup page.
+- Privacy audit: every route was checked. All account data goes through one account-locked database handle. New tests walk every route the app exposes: each needs an account, each lead route refuses another account's lead, and lists, profile, templates, playbook, API keys, credits and deletion stay per account.
+- Safety fix: if an id counter is ever behind the ids already stored (for example after a manual import), the next save takes the next free number instead of failing.
+0.5.0 (includes everything in earlier versions)
+ACCOUNTS
+- Real sign up and log in with email and password (scrypt hashing, throttled attempts). Change password and delete account in Settings.
+- Every account has its own profile, leads, messages, AI keys and settings. Other accounts can never read or change them.
+- The first account is the owner. If your server already holds data from the single-password version, the first sign-up claims it and must enter the old APP_PASSWORD as the setup password.
+- SIGNUP_OPEN=false closes sign-ups. FREE_CREDITS=N lets other accounts spend N AI actions on the server key before they must add their own (owner is never limited).
+ONBOARDING
+- New 6-step setup: links, business, customers, voice, playbook, AI. One decision per screen, progress saved as you go.
+- Paste a website, LinkedIn link or Upwork link. We read what the sites allow, say clearly what could not be read, and ask for pasted text instead.
+- Suggestion pills for services, industries, buyer roles, company size, regions, problems, who is not a fit, titles and tone, plus AI-tailored extra suggestions.
+- Same screens are used to edit your business later (Settings > Edit business).
+OTHER
+- Postgres: sequence fix and indexes added at startup for the new per-account tables.
+
+0.6.0 MONGODB
+- All data now lives in MongoDB instead of Postgres. Same screens, same settings, same behaviour; the frontend is unchanged.
+- Every account's data is locked to its account id inside the database layer: a database handle without an account cannot run a lead, profile or settings query at all, and every update and delete repeats the account filter. Email is unique at the database level.
+- Saves write only the fields that changed, so a background analysis and your own edits to the same lead cannot overwrite each other. Activities and coach messages are appended, never rewritten.
+- Ids are still plain numbers (atomic counters), so links and screens keep working.
+- Your old Postgres/SQLite data is copied into MongoDB once on first start (set MONGODB_URI, keep the old DATABASE_URL for that one start, then remove it). The old database is only read, never changed.
+- New settings: MONGODB_URI, MONGODB_DB, LEGACY_DATABASE_URL. Removed: POSTGRES_PASSWORD. docker-compose now runs MongoDB.
+- New tests for isolation, partial saves, unique ids and the old-database copy (65 tests, using an in-memory MongoDB stand-in).
