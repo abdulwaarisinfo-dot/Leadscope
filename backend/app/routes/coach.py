@@ -2,10 +2,10 @@ import re
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy.orm import Session
 
-from ..scope import uid_of, user_db
-from ..models import Activity, ChatMessage, Lead
+from ..scope import user_db
+from ..models import Lead
+from ..store import Db
 from ..schemas import ChatMessageOut, CoachAdvice, CoachIn
 from ..services import pipeline, prompts
 from ..services.analysis import get_profile
@@ -58,20 +58,20 @@ def _turn(role: str, kind: str, content: str, pages: str = "") -> dict:
 router = APIRouter(prefix="/api/leads/{lead_id}/coach", tags=["coach"])
 
 
-def _lead(db: Session, lead_id: int) -> Lead:
-    lead = db.get(Lead, lead_id)
-    if lead is None or lead.user_id != uid_of(db):
+def _lead(db: Db, lead_id: int) -> Lead:
+    lead = db.get_lead(lead_id)
+    if lead is None:
         raise HTTPException(404, "Lead not found.")
     return lead
 
 
 @router.get("", response_model=list[ChatMessageOut])
-def history(lead_id: int, db: Session = Depends(user_db)):
+def history(lead_id: int, db: Db = Depends(user_db)):
     return _lead(db, lead_id).chat
 
 
 @router.post("", response_model=list[ChatMessageOut])
-def ask(lead_id: int, body: CoachIn, db: Session = Depends(user_db)):
+def ask(lead_id: int, body: CoachIn, db: Db = Depends(user_db)):
     lead = _lead(db, lead_id)
     cfg = effective(db)
     if not cfg.llm_configured:
@@ -101,16 +101,13 @@ def ask(lead_id: int, body: CoachIn, db: Session = Depends(user_db)):
     advice = parse_reply(reply_text)
     charge(db, cfg)
 
-    user_msg = ChatMessage(lead_id=lead.id, role="user", kind=body.kind, content=text)
-    coach_msg = ChatMessage(
-        lead_id=lead.id, role="assistant", kind="coach", content=reply_text, data=advice.model_dump()
-    )
-    db.add_all([user_msg, coach_msg])
+    db.add_chat(lead, "user", body.kind, text)
+    db.add_chat(lead, "assistant", "coach", reply_text, advice.model_dump())
 
     # A pasted prospect reply means they replied. Record it once so reminders stop.
     if body.kind == "client_reply" and lead.replied_at is None and lead.stage not in pipeline.TERMINAL:
         note = pipeline.apply_action(lead, "replied", cfg)
-        db.add(Activity(lead_id=lead.id, kind="replied", note=note))
+        db.log(lead, "replied", note)
         pipeline.refresh(lead, cfg)
     db.commit()
     db.refresh(lead)
@@ -118,8 +115,7 @@ def ask(lead_id: int, body: CoachIn, db: Session = Depends(user_db)):
 
 
 @router.delete("", status_code=204)
-def clear(lead_id: int, db: Session = Depends(user_db)):
+def clear(lead_id: int, db: Db = Depends(user_db)):
     lead = _lead(db, lead_id)
-    for m in list(lead.chat):
-        db.delete(m)
+    db.clear_chat(lead)
     db.commit()
