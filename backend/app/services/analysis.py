@@ -7,13 +7,9 @@ from urllib.parse import urlparse
 
 import httpx
 from pydantic import BaseModel, ValidationError
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
 from ..config import get_settings
-from ..db import SessionLocal
-from ..models import Activity, BusinessProfile, Lead
-from ..scope import uid_of
+from ..models import BusinessProfile, Lead
+from ..store import Db, get_database
 from ..schemas import ICP, Analysis, Criterion, ProfileAnalyzeIn, ProfileIn, Suggestions
 from . import demo, pipeline, prompts
 from .apollo import ApolloError, ApolloResult, match_person
@@ -68,14 +64,8 @@ def website_from_text(text: str) -> str:
     return ""
 
 
-def get_profile(db: Session) -> BusinessProfile:
-    uid = uid_of(db)
-    profile = db.scalars(select(BusinessProfile).where(BusinessProfile.user_id == uid).order_by(BusinessProfile.id)).first()
-    if profile is None:
-        profile = BusinessProfile(user_id=uid, icp={}, services=[])
-        db.add(profile)
-        db.commit()
-    return profile
+def get_profile(db: Db) -> BusinessProfile:
+    return db.get_or_create_profile()
 
 
 def _domain(url: str) -> str:
@@ -86,7 +76,7 @@ def _domain(url: str) -> str:
 # ---------- Apollo ----------
 
 
-def enrich_lead(db: Session, lead: Lead, cfg: EffectiveConfig) -> ApolloResult | None:
+def enrich_lead(db: Db, lead: Lead, cfg: EffectiveConfig) -> ApolloResult | None:
     """Look up the work email. Raises ApolloError so callers can show a clear message."""
     parts = (lead.full_name or "").split()
     result = match_person(
@@ -123,7 +113,7 @@ def enrich_lead(db: Session, lead: Lead, cfg: EffectiveConfig) -> ApolloResult |
     return result
 
 
-def _maybe_enrich(db: Session, lead: Lead, cfg: EffectiveConfig) -> str:
+def _maybe_enrich(db: Db, lead: Lead, cfg: EffectiveConfig) -> str:
     if not (lead.want_enrich and cfg.apollo_api_key) or lead.email or lead.enrich_status != "none":
         return ""
     can_match = lead.linkedin_url or (lead.full_name and (lead.company_website or lead.company_name))
@@ -160,14 +150,12 @@ def _validated(cfg: EffectiveConfig, system: str, user: str, model: type[BaseMod
 VERDICT_TEXT = {"high": "scored TOO HIGH", "right": "scored RIGHT", "low": "scored TOO LOW"}
 
 
-def calibration_examples(db: Session, lead: Lead, limit: int = 8) -> list[str]:
+def calibration_examples(db: Db, lead: Lead, limit: int = 8) -> list[str]:
     """The user's own verdicts on earlier scores, newest first, so the model learns their standard."""
-    rows = (
-        db.query(Lead)
-        .filter(Lead.id != lead.id, Lead.fit_feedback != "", Lead.analysis_status == "done")
-        .order_by(Lead.updated_at.desc())
-        .limit(limit)
-        .all()
+    rows = db.find_leads(
+        {"_id": {"$ne": lead.id}, "fit_feedback": {"$nin": ["", None]}, "analysis_status": "done"},
+        sort=[("updated_at", -1), ("_id", -1)],
+        limit=limit,
     )
     out = []
     for r in rows:
@@ -195,12 +183,12 @@ def apply_scoring(result: Analysis, profile: BusinessProfile) -> None:
 
 
 def run_analysis(lead_id: int) -> None:
-    db = SessionLocal()
+    db = Db(get_database())
     try:
-        lead = db.get(Lead, lead_id)
+        lead = db.system_get_lead(lead_id)  # the worker only has an id; the owner comes from the lead itself
         if lead is None:
             return
-        db.info["uid"] = lead.user_id
+        db.uid = lead.user_id
         cfg = effective(db)
         profile = get_profile(db)
         lead.analysis_status, lead.analysis_error = "running", ""
@@ -225,7 +213,7 @@ def run_analysis(lead_id: int) -> None:
                 why = "Apollo could not find this person, so there is nothing to analyze. Paste their profile text instead."
             lead.analysis_status, lead.analysis_error = "failed", why
             pipeline.refresh(lead, cfg)
-            db.add(Activity(lead_id=lead.id, kind="analysis_failed", note=why))
+            db.log(lead, "analysis_failed", why)
             db.commit()
             return
 
@@ -245,7 +233,7 @@ def run_analysis(lead_id: int) -> None:
         except LLMError as e:
             lead.analysis_status, lead.analysis_error = "failed", str(e)
             pipeline.refresh(lead, cfg)
-            db.add(Activity(lead_id=lead.id, kind="analysis_failed", note=str(e)))
+            db.log(lead, "analysis_failed", str(e))
             db.commit()
             return
 
@@ -274,17 +262,15 @@ def run_analysis(lead_id: int) -> None:
         lead.analysis = result.model_dump()
         lead.analysis_status = "done"
         pipeline.refresh(lead, cfg)
-        db.add(Activity(lead_id=lead.id, kind="analyzed", note="Demo analysis" if result.demo else "AI analysis complete"))
+        db.log(lead, "analyzed", "Demo analysis" if result.demo else "AI analysis complete")
         db.commit()
     except Exception as e:  # never leave a lead stuck on "running"
         log.exception("Analysis crashed for lead %s", lead_id)
         db.rollback()
-        lead = db.get(Lead, lead_id)
+        lead = db.system_get_lead(lead_id)
         if lead:
             lead.analysis_status, lead.analysis_error = "failed", "Something went wrong while analyzing. Try again."
             db.commit()
-    finally:
-        db.close()
 
 
 def submit_analysis(lead_id: int) -> None:
@@ -319,7 +305,7 @@ def _clean_list(items: list[str], limit: int = 12) -> list[str]:
     return out[:limit]
 
 
-def analyze_business(db: Session, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggestions, bool, list[str], list[str]]:
+def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggestions, bool, list[str], list[str]]:
     """Understand the founder from every source they gave. Returns profile, suggestions, demo flag, notes, sources read."""
     cfg = effective(db)
     notes: list[str] = []
