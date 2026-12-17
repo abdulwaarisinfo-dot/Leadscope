@@ -1,11 +1,9 @@
 from datetime import timedelta
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-from ..scope import uid_of, user_db
-from ..models import Lead, utcnow
+from ..scope import user_db
+from ..models import utcnow
+from ..store import Db
 from ..schemas import QueueOut
 from ..services.serialize import lead_out
 
@@ -13,7 +11,7 @@ router = APIRouter(prefix="/api/queue", tags=["queue"])
 
 
 @router.get("", response_model=QueueOut)
-def queue(tz: int = Query(0, description="Minutes east of UTC, e.g. 300 for Pakistan"), db: Session = Depends(user_db)):
+def queue(tz: int = Query(0, description="Minutes east of UTC, e.g. 300 for Pakistan"), db: Db = Depends(user_db)):
     """What to do today, grouped by urgency. 'Today' is the user's local day, not the server's."""
     offset = timedelta(minutes=max(-840, min(840, tz)))
     now = utcnow()
@@ -22,10 +20,9 @@ def queue(tz: int = Query(0, description="Minutes east of UTC, e.g. 300 for Paki
     end = start + timedelta(days=1)
     horizon = end + timedelta(days=7)
 
-    leads = db.scalars(
-        select(Lead)
-        .where(Lead.next_action.is_not(None), Lead.next_action_at.is_not(None), Lead.next_action_at < horizon)
-        .order_by(Lead.next_action_at, Lead.id)
+    leads = db.find_leads(
+        {"next_action": {"$ne": None}, "next_action_at": {"$ne": None, "$lt": horizon}},
+        sort=[("next_action_at", 1), ("_id", 1)],
     )
     overdue, today, upcoming = [], [], []
     for lead in leads:
