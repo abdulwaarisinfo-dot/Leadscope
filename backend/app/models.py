@@ -156,6 +156,7 @@ class Lead(Doc):
         # Source material
         "source": lambda: "paste",  # paste|csv|manual
         "profile_text": str,
+        "profile_data": _none,  # what Apify returned for this profile (normalized), when it was read automatically
         "notes": str,
         # The user's own verdict on the AI's score ("high" = scored too high, "right", "low"), used to calibrate later analyses.
         "fit_feedback": str,
