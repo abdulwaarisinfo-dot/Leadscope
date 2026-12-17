@@ -42,7 +42,11 @@ def signup(body: SignupIn, request: Request, response: Response, db: Db = Depend
         raise HTTPException(403, "Sign-ups are closed.")
     legacy = first and db.has_legacy_data()
     if legacy and get_settings().app_password and not security.check_setup_code(body.setup_code):
-        raise HTTPException(403, "This server already has data. Enter the setup password (your APP_PASSWORD) to claim it.")
+        raise HTTPException(
+            403,
+            "That is not the setup password. It is the APP_PASSWORD value saved on your server (Render: Environment tab), "
+            "not the new password you are choosing for your account.",
+        )
     if db.find_user_by_email(email):
         raise HTTPException(409, "An account with this email already exists. Log in instead.")
     user = User(email=email, name=body.name.strip(), password_hash=security.hash_password(body.password))
