@@ -41,11 +41,6 @@ def verify_password(password: str, stored: str) -> bool:
         return False
 
 
-def check_setup_code(candidate: str) -> bool:
-    expected = get_settings().app_password.strip()
-    return bool(expected) and hmac.compare_digest((candidate or "").strip().encode(), expected.encode())
-
-
 def throttle(key: str, limit: int = 8, window: int = 300) -> None:
     now = time.time()
     q = _attempts[key]
