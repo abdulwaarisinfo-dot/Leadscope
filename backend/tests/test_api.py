@@ -3,12 +3,11 @@ from datetime import timedelta
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import func, select
 
 from app.config import get_settings
-from app.db import SessionLocal
+from app.store import get_database
 from app.main import app
-from app.models import KV, Lead, User, utcnow
+from app.models import utcnow
 from app.services import apollo, website
 from app.services.llm import LLMError
 
@@ -69,11 +68,10 @@ def test_full_outreach_flow_through_api(client):
 def test_queue_buckets_respect_local_day(client):
     lid = add_lead(client)["id"]
     client.post(f"/api/leads/{lid}/actions", json={"action": "invite_sent"})
-    with SessionLocal() as db:
-        lead = db.get(Lead, lid)
-        lead.invite_sent_at = utcnow() - timedelta(days=12)  # check was due 5 days ago
-        lead.next_action_at = utcnow() - timedelta(days=5)
-        db.commit()
+    get_database().leads.update_one(
+        {"_id": lid},
+        {"$set": {"invite_sent_at": utcnow() - timedelta(days=12), "next_action_at": utcnow() - timedelta(days=5)}},  # check was due 5 days ago
+    )
     q = client.get("/api/queue?tz=300").json()
     assert q["counts"]["overdue"] == 1 and q["overdue"][0]["id"] == lid
     assert q["overdue"][0]["next_action_label"] == "Check if they accepted"
@@ -165,9 +163,8 @@ def configure_ai(client):
 def test_settings_mask_and_encrypt_keys(client):
     s = configure_ai(client)
     assert s["llm_configured"] and s["llm_key_hint"] == "••••1234" and not s["demo_mode"]
-    with SessionLocal() as db:
-        row = db.scalars(select(KV).where(KV.key.like("u%:openai_api_key"))).first()
-        assert row.secret and "sk-test" not in row.value
+    row = get_database().settings.find_one({"key": "openai_api_key"})
+    assert row["secret"] and "sk-test" not in row["value"]
     assert "sk-test" not in client.get("/api/settings").text
 
 
@@ -335,8 +332,9 @@ def test_change_password_and_delete_account(client):
     assert client.request("DELETE", "/api/auth/account", json={"password": "wrong"}).status_code == 401
     assert client.request("DELETE", "/api/auth/account", json={"password": "brand-new-pass"}).status_code == 204
     assert client.get("/api/leads").status_code == 401
-    with SessionLocal() as db:
-        assert db.scalar(select(func.count()).select_from(Lead)) == 0 and db.scalar(select(func.count()).select_from(User)) == 0
+    d = get_database()
+    assert d.leads.count_documents({}) == 0 and d.users.count_documents({}) == 0
+    assert d.profiles.count_documents({}) == 0 and d.settings.count_documents({}) == 0
 
 
 def test_accounts_cannot_see_or_touch_each_others_data(client, monkeypatch):
@@ -367,13 +365,12 @@ def test_accounts_cannot_see_or_touch_each_others_data(client, monkeypatch):
 
 
 def test_first_signup_adopts_data_from_before_accounts(anon, monkeypatch):
-    from app.models import BusinessProfile, utcnow
+    from app.models import BusinessProfile, Lead
 
-    with SessionLocal() as db:
-        db.add(BusinessProfile(id=1, user_id=0, business_name="Old Co", onboarded=True, icp={}, services=[]))
-        db.add(Lead(user_id=0, full_name="Old Lead", profile_text="x", analysis_status="done"))
-        db.add(KV(key="apollo_api_key", value="plain", secret=False))
-        db.commit()
+    d = get_database()
+    d.profiles.insert_one(BusinessProfile(user_id=0, business_name="Old Co", onboarded=True).to_doc() | {"_id": 1})
+    d.leads.insert_one(Lead(user_id=0, full_name="Old Lead", profile_text="x", analysis_status="done").to_doc() | {"_id": 1})
+    d.settings.insert_one({"user_id": 0, "key": "apollo_api_key", "value": "plain", "secret": False})
     monkeypatch.setattr(get_settings(), "app_password", "s3cret")
     assert anon.get("/api/auth/status").json()["needs_setup_code"] is True
     assert anon.post("/api/auth/signup", json={"email": "own@example.com", "password": "longenough1"}).status_code == 403
@@ -382,8 +379,9 @@ def test_first_signup_adopts_data_from_before_accounts(anon, monkeypatch):
     assert r.status_code == 200
     assert anon.get("/api/profile").json()["business_name"] == "Old Co"
     assert [l["full_name"] for l in anon.get("/api/leads").json()] == ["Old Lead"]
-    with SessionLocal() as db:
-        assert db.get(KV, "apollo_api_key") is None and db.get(KV, f"u{r.json()['user']['id']}:apollo_api_key") is not None
+    uid = r.json()["user"]["id"]
+    assert d.settings.find_one({"user_id": 0, "key": "apollo_api_key"}) is None
+    assert d.settings.find_one({"user_id": uid, "key": "apollo_api_key"}) is not None
 
 
 def test_server_key_is_for_admin_and_free_credits_only(client, monkeypatch):
@@ -459,23 +457,6 @@ def test_profile_saves_playbook_fields_and_template_reaches_the_prompt(client, m
     assert "Hi Dr. [Last name], I'm Hamza." in seen["user"] and "Product Builder" in seen["user"] and "https://cal.com/x" in seen["user"]
     assert any("blanks to fill in" in g and "[Last name]" in g for g in d["analysis"]["data_gaps"])
     assert d["analysis"]["linkedin_message"].startswith("Short version")
-
-
-def test_missing_columns_are_added_to_an_old_database():
-    from sqlalchemy import create_engine, inspect, text
-
-    from app.migrate import add_missing_columns
-    from app.models import Base
-
-    eng = create_engine("sqlite://")
-    Base.metadata.create_all(eng)
-    with eng.begin() as c:
-        c.execute(text("ALTER TABLE business_profile DROP COLUMN pricing_notes"))
-        c.execute(text("ALTER TABLE business_profile DROP COLUMN booking_url"))
-    added = add_missing_columns(eng)
-    assert set(added) == {"business_profile.pricing_notes", "business_profile.booking_url"}
-    assert "pricing_notes" in {c["name"] for c in inspect(eng).get_columns("business_profile")}
-    assert add_missing_columns(eng) == []
 
 
 def test_coach_needs_an_ai_key(client):
