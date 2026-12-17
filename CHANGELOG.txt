@@ -1,5 +1,11 @@
+0.8.0
+- LinkedIn profile reading with Apify (optional, off until you set APIFY_API_TOKEN). Add a lead with only a LinkedIn profile link and the owner account's server reads the profile through the Apify Actor curious_coder/linkedin-profile-scraper, fills name, job title, company and location, builds the profile text, and hands it to the normal analysis. The full normalized profile (headline, about, experience, education, skills, certifications, languages, company link, picture link) is kept on the lead.
+- Only a single "add lead" with a link and no pasted text uses it. Pasted text, CSV import, other accounts and every other path work exactly as before. If Apify fails, the lead shows a clear reason (bad token, no credit, rate limit, timeout, empty result, private profile) and no secret is ever shown.
+- New variables: APIFY_API_TOKEN, APIFY_LINKEDIN_COOKIES (JSON cookie list, required by the Actor), APIFY_USER_AGENT (required by the Actor), and optional APIFY_ACTOR_ID, APIFY_PROXY_COUNTRY, APIFY_TIMEOUT_SECONDS. See .env.example.
+- 31 new tests with Apify fully mocked.
+
 0.7.1
-- Upwork is removed from the backend (the profile reader no longer accepts or reads an Upwork link). The onboarding screen now shows only website and LinkedIn.
+- Upwork is removed from the backend (the profile reader no longer accepts or reads an Upwork link). The onboarding screen already had only website and LinkedIn.
 - Onboarding pill fields no longer stop you at 10 or 6 picks. Choose as many services, industries, job titles, regions, problems and "not a fit" items as you want.
 - Type in any of those fields and a dropdown suggests matches as you go (arrow keys and Enter work). The built-in list now holds about 1,000 items: services, industries, job titles, every country, major cities, customer problems and poor-fit reasons. Whatever you type can always be added as your own.
 - If your account has its own AI key (or you are the owner), the dropdown also asks the AI for more matches once you pause typing, so it can suggest things the built-in list does not have. Free server credits are not spent on this.
