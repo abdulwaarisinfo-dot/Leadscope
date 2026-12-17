@@ -71,7 +71,10 @@ export default function SignupPage() {
       ) : (
         <form onSubmit={submit} className="space-y-4">
           {status?.needs_setup_code && (
-            <Banner tone="info">This server already holds data from before accounts existed. Enter the setup password (the APP_PASSWORD you set on the server) to claim it.</Banner>
+            <Banner tone="info">
+              This server already holds leads from before accounts existed. To claim them, enter the setup password below. It is the value of
+              <b> APP_PASSWORD </b> saved on your server (on Render: your service, Environment tab). It is not the password you are choosing for your account.
+            </Banner>
           )}
           <Field label="Your name">
             <Input autoFocus autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Hamza Ali" />
@@ -93,8 +96,20 @@ export default function SignupPage() {
             )}
           </Field>
           {status?.needs_setup_code && (
-            <Field label="Setup password">
-              <Input type="password" value={code} onChange={(e) => setCode(e.target.value)} />
+            <Field label="Setup password (APP_PASSWORD from your server)" hint="Shown as you type so you can check it. Pasting with extra spaces is fine.">
+              <Input
+                type="text"
+                name="server-setup-code"
+                autoComplete="off"
+                autoCapitalize="off"
+                autoCorrect="off"
+                spellCheck={false}
+                data-1p-ignore
+                data-lpignore="true"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="Paste it from Render"
+              />
             </Field>
           )}
           {error && (
