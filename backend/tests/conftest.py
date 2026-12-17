@@ -7,7 +7,6 @@ os.environ["MONGODB_DB"] = "leadscope_test"
 os.environ["DATABASE_URL"] = ""
 os.environ["LEGACY_DATABASE_URL"] = ""
 os.environ["ANALYZE_INLINE"] = "true"
-os.environ["APP_PASSWORD"] = ""
 os.environ["SECRET_KEY"] = "test-secret"
 for k in ("LLM_PROVIDER", "LLM_MODEL", "OPENAI_API_KEY", "ANTHROPIC_API_KEY", "APOLLO_API_KEY"):
     os.environ[k] = ""
