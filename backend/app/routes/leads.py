@@ -3,11 +3,10 @@ import io
 
 from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
-from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
 
-from ..scope import uid_of, user_db
-from ..models import Activity, Lead
+from ..scope import user_db
+from ..models import Lead
+from ..store import Db
 from ..schemas import ActionIn, FitFeedbackIn, ImportResult, LeadCreate, LeadDetail, LeadOut, LeadPatch
 from ..services import pipeline
 from ..services.analysis import canonical_linkedin, enrich_lead, submit_analysis
@@ -22,30 +21,23 @@ router = APIRouter(prefix="/api/leads", tags=["leads"])
 MAX_CSV_BYTES = 2_000_000
 
 
-def _get(db: Session, lead_id: int) -> Lead:
-    lead = db.get(Lead, lead_id)
-    if lead is None or lead.user_id != uid_of(db):
+def _get(db: Db, lead_id: int) -> Lead:
+    lead = db.get_lead(lead_id)  # only ever returns this account's leads
+    if lead is None:
         raise HTTPException(404, "Lead not found")
     return lead
 
 
-def _find_duplicate(db: Session, linkedin_url: str, email: str) -> Lead | None:
-    conds = []
-    if linkedin_url:
-        conds.append(Lead.linkedin_url == linkedin_url)
-    if email:
-        conds.append(Lead.email == email)
-    if not conds:
-        return None
-    return db.scalars(select(Lead).where(or_(*conds))).first()
+def _find_duplicate(db: Db, linkedin_url: str, email: str) -> Lead | None:
+    return db.find_duplicate(linkedin_url, email)
 
 
-def _new_lead(db: Session, cfg, **fields) -> Lead:
+def _new_lead(db: Db, cfg, **fields) -> Lead:
     lead = Lead(**fields)
     lead.analysis_status = "running"
     db.add(lead)
     db.flush()
-    db.add(Activity(lead_id=lead.id, kind="created", note=f"Added from {lead.source}"))
+    db.log(lead, "created", f"Added from {lead.source}")
     pipeline.refresh(lead, cfg)
     return lead
 
@@ -54,20 +46,12 @@ def _new_lead(db: Session, cfg, **fields) -> Lead:
 
 
 @router.get("", response_model=list[LeadOut])
-def list_leads(q: str = "", stage: str = "", limit: int = 500, db: Session = Depends(user_db)):
-    stmt = select(Lead).order_by(Lead.created_at.desc(), Lead.id.desc()).limit(min(limit, 1000))
-    if stage:
-        stmt = stmt.where(Lead.stage == stage)
-    if q.strip():
-        like = f"%{q.strip()}%"
-        stmt = stmt.where(
-            or_(Lead.full_name.ilike(like), Lead.company_name.ilike(like), Lead.email.ilike(like), Lead.job_title.ilike(like))
-        )
-    return [lead_out(lead) for lead in db.scalars(stmt)]
+def list_leads(q: str = "", stage: str = "", limit: int = 500, db: Db = Depends(user_db)):
+    return [lead_out(lead) for lead in db.search_leads(q, stage, max(1, min(limit, 1000)))]
 
 
 @router.post("", response_model=LeadDetail, status_code=201)
-def create_lead(body: LeadCreate, db: Session = Depends(user_db)):
+def create_lead(body: LeadCreate, db: Db = Depends(user_db)):
     text = body.profile_text.strip()
     linkedin = canonical_linkedin(body.linkedin_url)
     email = body.email.strip().lower()
@@ -106,7 +90,7 @@ async def import_csv(
     file: UploadFile = File(...),
     analyze: bool = Form(True),
     enrich: bool = Form(False),
-    db: Session = Depends(user_db),
+    db: Db = Depends(user_db),
 ):
     raw = await file.read(MAX_CSV_BYTES + 1)
     if len(raw) > MAX_CSV_BYTES:
@@ -154,8 +138,8 @@ async def import_csv(
 
 
 @router.post("/analyze-pending")
-def analyze_pending(limit: int = 25, db: Session = Depends(user_db)):
-    leads = list(db.scalars(select(Lead).where(Lead.analysis_status.in_(("none", "failed"))).order_by(Lead.id).limit(min(limit, 100))))
+def analyze_pending(limit: int = 25, db: Db = Depends(user_db)):
+    leads = db.find_leads({"analysis_status": {"$in": ["none", "failed"]}}, sort=[("_id", 1)], limit=max(1, min(limit, 100)))
     for lead in leads:
         lead.analysis_status, lead.analysis_error = "running", ""
     db.commit()
@@ -173,13 +157,13 @@ def _cell(value) -> str:
 
 
 @router.get("/export.csv")
-def export_csv(db: Session = Depends(user_db)):
+def export_csv(db: Db = Depends(user_db)):
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(
         ["Name", "Title", "Company", "Website", "Email", "Phone", "LinkedIn", "Stage", "Fit score", "Why it fits", "How to reach", "What to offer", "First message", "Follow-up 1", "Follow-up 2", "Follow-up 3", "Next action", "Next action date"]
     )
-    for lead in db.scalars(select(Lead).order_by(Lead.created_at.desc())):
+    for lead in db.find_leads(sort=[("created_at", -1), ("_id", -1)]):
         a = lead.analysis or {}
         fus = [f.get("body", "") for f in a.get("follow_ups", [])] + ["", "", ""]
         w.writerow(
@@ -202,12 +186,12 @@ def export_csv(db: Session = Depends(user_db)):
 
 
 @router.get("/{lead_id}", response_model=LeadDetail)
-def read_lead(lead_id: int, db: Session = Depends(user_db)):
+def read_lead(lead_id: int, db: Db = Depends(user_db)):
     return lead_detail(_get(db, lead_id))
 
 
 @router.patch("/{lead_id}", response_model=LeadDetail)
-def update_lead(lead_id: int, body: LeadPatch, db: Session = Depends(user_db)):
+def update_lead(lead_id: int, body: LeadPatch, db: Db = Depends(user_db)):
     lead = _get(db, lead_id)
     data = body.model_dump(exclude_unset=True)
     analysis = data.pop("analysis", None)
@@ -228,13 +212,13 @@ def update_lead(lead_id: int, body: LeadPatch, db: Session = Depends(user_db)):
 
 
 @router.delete("/{lead_id}", status_code=204)
-def delete_lead(lead_id: int, db: Session = Depends(user_db)):
+def delete_lead(lead_id: int, db: Db = Depends(user_db)):
     db.delete(_get(db, lead_id))
     db.commit()
 
 
 @router.post("/{lead_id}/analyze", response_model=LeadDetail)
-def reanalyze(lead_id: int, db: Session = Depends(user_db)):
+def reanalyze(lead_id: int, db: Db = Depends(user_db)):
     lead = _get(db, lead_id)
     if lead.analysis_status == "running":
         raise HTTPException(409, "Analysis is already running.")
@@ -246,7 +230,7 @@ def reanalyze(lead_id: int, db: Session = Depends(user_db)):
 
 
 @router.put("/{lead_id}/fit-feedback", response_model=LeadDetail)
-def fit_feedback(lead_id: int, body: FitFeedbackIn, db: Session = Depends(user_db)):
+def fit_feedback(lead_id: int, body: FitFeedbackIn, db: Db = Depends(user_db)):
     """The user's verdict on the AI's score. Later analyses use recent verdicts as calibration examples."""
     lead = _get(db, lead_id)
     lead.fit_feedback = body.verdict
@@ -257,7 +241,7 @@ def fit_feedback(lead_id: int, body: FitFeedbackIn, db: Session = Depends(user_d
 
 
 @router.post("/{lead_id}/enrich", response_model=LeadDetail)
-def find_email(lead_id: int, db: Session = Depends(user_db)):
+def find_email(lead_id: int, db: Db = Depends(user_db)):
     lead = _get(db, lead_id)
     cfg = effective(db)
     if not cfg.apollo_api_key:
@@ -267,7 +251,7 @@ def find_email(lead_id: int, db: Session = Depends(user_db)):
     except ApolloError as e:
         raise HTTPException(422, str(e)) from e
     note = {"found": "Email found with Apollo", "not_found": "Apollo had no email for this person"}.get(lead.enrich_status, "Apollo lookup finished")
-    db.add(Activity(lead_id=lead.id, kind="enriched", note=note))
+    db.log(lead, "enriched", note)
     pipeline.refresh(lead, cfg)
     db.commit()
     db.refresh(lead)
@@ -275,13 +259,13 @@ def find_email(lead_id: int, db: Session = Depends(user_db)):
 
 
 @router.post("/{lead_id}/actions", response_model=LeadDetail)
-def act(lead_id: int, body: ActionIn, db: Session = Depends(user_db)):
+def act(lead_id: int, body: ActionIn, db: Db = Depends(user_db)):
     lead = _get(db, lead_id)
     try:
         note = pipeline.apply_action(lead, body.action, effective(db), body.days)
     except ValueError as e:
         raise HTTPException(409, str(e)) from e
-    db.add(Activity(lead_id=lead.id, kind=body.action, note=note))
+    db.log(lead, body.action, note)
     db.commit()
     db.refresh(lead)
     return lead_detail(lead)
