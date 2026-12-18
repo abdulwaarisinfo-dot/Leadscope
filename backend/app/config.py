@@ -21,7 +21,9 @@ class Settings(BaseSettings):
     # Anyone can create an account unless this is false.
     signup_open: bool = True
     # How many AI calls a non-admin account may make on the server's own AI key before it must add its own. 0 = none.
-    free_credits: int = 0
+    # Daily limits per account (UTC day) for things the server pays for. The owner account is never limited.
+    linkedin_reads_per_day: int = 10
+    ai_actions_per_day: int = 30
 
     # Optional defaults. They can also be entered in the Settings screen, which takes priority.
     llm_provider: str = ""  # "openai" | "anthropic" | "" (demo mode)
