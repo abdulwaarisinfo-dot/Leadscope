@@ -30,13 +30,9 @@ class Settings(BaseSettings):
     anthropic_api_key: str = ""
     apollo_api_key: str = ""
 
-    # Optional LinkedIn profile reading through Apify (server secrets; owner account only; never shown in the app).
-    # The Actor needs a logged-in LinkedIn session, so APIFY_LINKEDIN_COOKIES must be the JSON cookie list you export yourself.
+    # Optional LinkedIn profile reading through Apify (server secret; owner account only; never shown in the app).
     apify_api_token: str = ""
     apify_actor_id: str = "curious_coder/linkedin-profile-scraper"
-    apify_linkedin_cookies: str = ""
-    apify_user_agent: str = ""
-    apify_proxy_country: str = ""  # e.g. "US": the country you are logged into LinkedIn from
     apify_timeout_seconds: int = 240
 
     # Run analysis in the request instead of a background worker (used by tests).
