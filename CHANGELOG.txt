@@ -1,3 +1,7 @@
+0.8.3
+- When LinkedIn reading is skipped for a link-only lead, the lead now says why (Activity entry and the "What we could not find" list): APIFY_API_TOKEN is not set on the server, or the account is not the owner account (the first account created on this server). Nothing else changes.
+- Tested that the flat output of the "No cookie" Actor (firstName, jobTitle, companyName, geoLocationName, positions and so on) is mapped.
+
 0.8.2
 - Link-only leads no longer show invented content. When nothing about the person was read, the analysis keeps no verdict, no pitch, no follow-ups and no "peer or buyer" call. It shows a low, plainly labelled score and a neutral connection note ("Hi <first name>, I came across your profile and would like to connect.").
 - Apify now sends the standard {"profileUrls": [link]} input and the default Actor is atomus/linkedin-profile-scraper, which documents that it needs no LinkedIn account, login or cookies. The old default needed cookies and could not work from a link alone. Any Actor that takes "profileUrls" and needs no login can be set in APIFY_ACTOR_ID.
