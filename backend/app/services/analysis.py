@@ -10,7 +10,7 @@ from pydantic import BaseModel, ValidationError
 from ..config import get_settings
 from ..models import BusinessProfile, Lead
 from ..store import Db, get_database
-from ..schemas import ICP, Analysis, Criterion, ProfileAnalyzeIn, ProfileIn, SuggestIn, SuggestOut, Suggestions
+from ..schemas import ICP, Analysis, Criterion, Message, ProfileAnalyzeIn, ProfileIn, SuggestIn, SuggestOut, Suggestions
 from . import demo, pipeline, prompts
 from . import apify
 from .apollo import ApolloError, ApolloResult, match_person
@@ -136,6 +136,7 @@ def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
     lead.job_title = lead.job_title or data.job_title
     lead.company_name = lead.company_name or data.company_name
     lead.location = lead.location or data.place()
+    lead.company_website = lead.company_website or normalize_url(data.company_website)
     lead.profile_text = data.to_text()
     db.log(lead, "profile_fetched", "Read the LinkedIn profile automatically")
     return ""
@@ -283,6 +284,17 @@ def run_analysis(lead_id: int) -> None:
             )
 
         if thin and lead.linkedin_url:
+            # The AI had nothing to go on, so anything it wrote about the person would be a guess. Keep only what is true:
+            # no verdict, no pitch, no follow-ups, and a plain connection note that claims nothing.
+            first = re.sub(r"\d+", "", slug).split()[:1]
+            result.summary = "Only the LinkedIn link was given, so there is nothing to judge yet."
+            result.prospect_type, result.disqualifier_hit, result.confidence = "", "", "low"
+            result.fit_score, result.fit_label = min(result.fit_score, 10), "weak"
+            result.score_notes = ["Not scored: nothing about this person was read. Paste their profile text for a real score."]
+            result.why_fit = result.approach = result.offer = result.linkedin_message = ""
+            result.pros, result.cons, result.pains, result.follow_ups = [], [], [], []
+            result.first_message = Message()
+            result.linkedin_invite_note = f"Hi {first[0].title()}, I came across your profile and would like to connect." if first else "Hi, I came across your profile and would like to connect."
             result.data_gaps.append(
                 "Only the LinkedIn link was given, so nothing about this person was read. Paste their profile text for a real analysis."
                 + (f" ({apify_error})" if apify_error else "")
