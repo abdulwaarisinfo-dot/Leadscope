@@ -141,9 +141,13 @@ def _check(resp: httpx.Response) -> None:
     if code == 429:
         raise ApifyError("Apify rate limit reached. Try again in a few minutes.")
     if code == 400:
-        detail = ""
+        detail, said = "", ""
         try:
-            detail = json.dumps(resp.json()).lower()
+            body = resp.json()
+            detail = json.dumps(body).lower()
+            err = body.get("error") if isinstance(body, dict) else None
+            # Only Apify's input-validation reason, which names the field it did not like. Any other error text is not echoed.
+            said = str(err.get("message", "")) if isinstance(err, dict) and err.get("type") == "invalid-input" else ""
         except ValueError:
             pass
         if "cookie" in detail:
@@ -151,9 +155,11 @@ def _check(resp: httpx.Response) -> None:
                 "This Apify Actor needs a logged-in LinkedIn session (cookies), which this app does not provide. "
                 "Set APIFY_ACTOR_ID to an Actor that works from a profile link alone, or paste the profile text instead."
             )
+        # Apify's own words say which input field it did not like. They are about the request, never about a key.
+        said = re.sub(r"apify_api_\w+", "[hidden]", " ".join(said.split())[:300])
         raise ApifyError(
             "Apify rejected the request for this profile. Check APIFY_ACTOR_ID and APIFY_INPUT_KEY "
-            "(the Actor's input field for profile links), or paste the profile text instead."
+            "(the Actor's input field for profile links)." + (f" Apify said: {said}" if said else "")
         )
     raise ApifyError(f"Apify returned an error ({code}). Try again later.")
 
