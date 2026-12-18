@@ -385,24 +385,28 @@ def test_first_signup_adopts_data_from_before_accounts_without_any_setup_passwor
     assert other.get("/api/leads").json() == [] and other.get("/api/profile").json()["business_name"] == ""
 
 
-def test_server_key_is_for_admin_and_free_credits_only(client, monkeypatch):
+def test_server_key_works_for_every_account_with_a_daily_limit(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "openai_api_key", "sk-server")
-    monkeypatch.setattr(get_settings(), "free_credits", 2)
-    assert client.get("/api/settings").json()["llm_configured"] is True  # the first account is the owner
+    monkeypatch.setattr(get_settings(), "ai_actions_per_day", 2)
+    assert client.get("/api/settings").json()["llm_configured"] is True  # the owner
     calls = []
     monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: calls.append(1) or GOOD)
     other = make_client()
     s = other.get("/api/settings").json()
-    assert s["llm_configured"] is True and s["credits_left"] == 2 and s["uses_server_key"] is True
+    assert s["llm_configured"] is True and s["demo_mode"] is False and s["uses_server_key"] is True
+    assert s["ai_actions_limit"] == 2 and s["ai_actions_used"] == 0 and s["llm_key_hint"] == ""
     add_lead(other)
     add_lead(other, linkedin_url="https://linkedin.com/in/second-one")
-    assert other.get("/api/settings").json()["credits_left"] == 0 and other.get("/api/settings").json()["llm_configured"] is False
-    assert add_lead(other, linkedin_url="https://linkedin.com/in/third-one")["analysis"]["demo"] is True
-    assert len(calls) == 2
+    assert other.get("/api/settings").json()["ai_actions_used"] == 2
+    third = add_lead(other, linkedin_url="https://linkedin.com/in/third-one")
+    assert third["analysis_status"] == "failed" and third["analysis_error"] == "Daily limit reached. Try again tomorrow."
+    assert len(calls) == 2  # the limit stopped the third call before it was made
+    # An own key takes priority and is not limited.
     other.put("/api/settings", json={"llm_provider": "openai", "llm_api_key": "sk-own"})
-    assert other.get("/api/settings").json()["llm_configured"] is True and other.get("/api/settings").json()["credits_left"] == 0
-    monkeypatch.setattr(get_settings(), "free_credits", 0)
-    assert client.get("/api/settings").json()["credits_left"] is None  # the owner is never limited
+    s = other.get("/api/settings").json()
+    assert s["uses_server_key"] is False and s["ai_actions_limit"] is None
+    assert add_lead(other, linkedin_url="https://linkedin.com/in/fourth-one")["analysis_status"] == "done"
+    assert client.get("/api/settings").json()["ai_actions_limit"] is None  # the owner is never limited
 
 
 def test_url_only_lead_is_filled_from_apollo(client, monkeypatch):
