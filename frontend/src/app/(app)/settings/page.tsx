@@ -112,13 +112,13 @@ export default function SettingsPage() {
           <>
             {s.demo_mode && <Banner tone="warn">Demo mode: no AI key yet, so analysis uses simple templates. Add a key below for real research.</Banner>}
 
-            <Card title="AI" desc="Reads each profile and your business, then writes the plan and messages. Your key is stored encrypted on your server.">
+            <Card title="AI" desc={s.llm_configured && !s.llm_key_hint ? "Already on, nothing to add. Reads each profile and your business, then writes the plan and messages. You can add your own key to use it instead." : "Reads each profile and your business, then writes the plan and messages. Your key is stored encrypted on your server."}>
               <Field label="Provider">
                 <Segmented value={provider} onChange={(v) => { setProvider(v); setModel(""); }} options={[{ value: "openai", label: "OpenAI" }, { value: "anthropic", label: "Anthropic" }]} />
               </Field>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="API key" hint={s.llm_configured ? `Saved (${s.llm_key_hint}). Leave blank to keep it.` : "Paste your key. It never leaves your server except to call the provider."}>
-                  <Input type="password" autoComplete="off" value={llmKey} onChange={(e) => setLlmKey(e.target.value)} placeholder={s.llm_configured ? "••••••••••••" : provider === "openai" ? "sk-…" : "sk-ant-…"} />
+                <Field label="API key" hint={s.llm_key_hint ? `Saved (${s.llm_key_hint}). Leave blank to keep it.` : "Optional. Paste your own key to use it instead. It never leaves your server except to call the provider."}>
+                  <Input type="password" autoComplete="off" value={llmKey} onChange={(e) => setLlmKey(e.target.value)} placeholder={s.llm_key_hint ? "••••••••••••" : provider === "openai" ? "sk-…" : "sk-ant-…"} />
                 </Field>
                 <Field label="Model" hint="Leave blank for the default.">
                   <Input value={model} onChange={(e) => setModel(e.target.value)} placeholder={DEFAULT_MODEL[provider]} />
@@ -132,6 +132,12 @@ export default function SettingsPage() {
                   </span>
                 )}
               </div>
+            </Card>
+
+            <Card title="Today's use" desc="What the server pays for on your account. It starts again from zero each day (UTC).">
+              <p className="text-sm text-ink" data-testid="usage-line">
+                Today: {s.linkedin_reads_used}{s.linkedin_reads_limit !== null ? ` of ${s.linkedin_reads_limit}` : ""} profile reads, {s.ai_actions_used}{s.ai_actions_limit !== null ? ` of ${s.ai_actions_limit}` : ""} AI actions
+              </p>
             </Card>
 
             <Card title="Apollo" desc="Finds work emails from a LinkedIn URL. Optional. Each match uses an Apollo credit.">
