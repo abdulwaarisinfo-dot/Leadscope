@@ -1,3 +1,6 @@
+0.9.5
+- Onboarding no longer adds the warning-style notes "Your LinkedIn profile was read." and "...read through Apollo." The "Read: LinkedIn profile" check-mark line already says it. Notes now appear only when the link could not be read.
+
 0.9.4
 - Fix: after Apify returned the profile (the run and dataset calls succeeded), the app showed "Something went wrong on the server". Cause not yet confirmed from the server traceback; the likely cause is the raw Actor output being saved as-is, and MongoDB refuses some values (for example numbers over 8 bytes, or field names with a dot or a leading $). The raw output is now cleaned before it is saved.
 - A crash while reading a profile can no longer take the page down: it becomes a plain message ("Something unexpected went wrong while reading that profile."), the read is not counted, and the traceback is written to the server log (search for "LinkedIn profile read crashed").
