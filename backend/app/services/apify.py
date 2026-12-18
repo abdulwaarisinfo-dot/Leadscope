@@ -1,6 +1,7 @@
 """Apify LinkedIn profile extraction: a LinkedIn profile URL in, normalized profile data out.
 
-Runs the Apify Actor named in APIFY_ACTOR_ID through Apify's HTTP API with only the profile link as input ({"profileUrls": [url]}).
+Runs the Apify Actor named in APIFY_ACTOR_ID (a name like user/actor, or its raw ID) through Apify's HTTP API with only the profile
+link as input, under the field named by APIFY_INPUT_KEY (default "profileUrls"; some Actors use "urls").
 The default, atomus/linkedin-profile-scraper, documents that it needs no LinkedIn account, login or cookies. Any Actor that takes
 "profileUrls" and needs no login can be used instead. An Actor that wants LinkedIn cookies is rejected by Apify and the user gets
 a clear explanation: this app never supplies cookies. The token comes from the server's environment only and is never stored,
@@ -109,7 +110,8 @@ def _actor_path(env: Settings) -> str:
 
 def _build_input(env: Settings, url: str) -> dict:
     """Only the profile link. No cookies, no session credentials, no user agent: this app never sends LinkedIn login material."""
-    return {"profileUrls": [url]}
+    key = (env.apify_input_key or "profileUrls").strip() or "profileUrls"
+    return {key: [url]}
 
 
 # ---------- HTTP ----------
@@ -149,7 +151,10 @@ def _check(resp: httpx.Response) -> None:
                 "This Apify Actor needs a logged-in LinkedIn session (cookies), which this app does not provide. "
                 "Set APIFY_ACTOR_ID to an Actor that works from a profile link alone, or paste the profile text instead."
             )
-        raise ApifyError("Apify rejected the request for this profile. Check APIFY_ACTOR_ID, or paste the profile text instead.")
+        raise ApifyError(
+            "Apify rejected the request for this profile. Check APIFY_ACTOR_ID and APIFY_INPUT_KEY "
+            "(the Actor's input field for profile links), or paste the profile text instead."
+        )
     raise ApifyError(f"Apify returned an error ({code}). Try again later.")
 
 
@@ -235,8 +240,9 @@ def _s(v: Any) -> str:
 
 
 def _span(item: dict) -> str:
-    start = _first(item, "startDate", "start", "from", "startYear", "timePeriod")
-    end = _first(item, "endDate", "end", "to", "endYear")
+    period = item.get("timePeriod") if isinstance(item.get("timePeriod"), dict) else {}
+    start = _first(item, "startDate", "start", "from", "startYear") or period.get("startDate")
+    end = _first(item, "endDate", "end", "to", "endYear") or period.get("endDate")
     if isinstance(start, dict):
         start = start.get("year") or start.get("text") or ""
     if isinstance(end, dict):
@@ -296,10 +302,14 @@ def _reshape(item: dict) -> dict:
         item["experience"] = out
     edu = item.get("educations")
     if isinstance(edu, list):
-        item["educations"] = [
-            {"schoolName": (e.get("school") or {}).get("name") if isinstance(e.get("school"), dict) else e.get("school"), "degree": e.get("degree_name") or e.get("degree"), "fieldOfStudy": e.get("field_of_study")}
-            for e in edu if isinstance(e, dict)
-        ]
+        fixed = []
+        for e in edu:
+            if isinstance(e, dict) and (isinstance(e.get("school"), dict) or "degree_name" in e or "field_of_study" in e):
+                school = e["school"].get("name") if isinstance(e.get("school"), dict) else e.get("school")
+                fixed.append({"schoolName": school, "degree": e.get("degree_name") or e.get("degree"), "fieldOfStudy": e.get("field_of_study")})
+            else:
+                fixed.append(e)  # already flat: leave it alone
+        item["educations"] = fixed
     return item
 
 
