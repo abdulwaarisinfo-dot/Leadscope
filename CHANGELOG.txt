@@ -1,3 +1,7 @@
+0.8.1
+- A LinkedIn link alone is now enough to add and analyze a lead. No Apollo key is needed or asked for. The "Add and analyze" button works with just the link, and the extra-details box no longer opens by default.
+- With only a link, nothing about the person is read, so the analysis is told not to invent anything and every result carries the note "Only the LinkedIn link was given, so nothing about this person was read. Paste their profile text for a real analysis." Apollo and Apify still fill the details in automatically when they are set up.
+
 0.8.0
 - LinkedIn profile reading with Apify (optional, off until you set APIFY_API_TOKEN). Add a lead with only a LinkedIn profile link and the owner account's server runs the configured Apify Actor with that link, fills name, job title, company and location, builds the profile text, and hands it to the normal analysis. The full normalized profile (headline, about, experience, education, skills, certifications, languages, company link, picture link) is kept on the lead.
 - Needs only APIFY_API_TOKEN (plus optional APIFY_ACTOR_ID and APIFY_TIMEOUT_SECONDS). No LinkedIn cookies, no user agent, no session credentials are used or accepted. The Actor receives only the profile link (urls) and the proxy setting its schema requires.
