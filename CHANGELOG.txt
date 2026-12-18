@@ -1,3 +1,7 @@
+0.9.3
+- Fix: with APIFY_INPUT_KEY=urls (the supreme_coder "No cookie" Actor) the link is now sent as {"urls": [{"url": "<link>"}]}. Apify rejected the plain-text form with "Items in input.urls ... do not contain valid URLs", which is why no profile was read in onboarding or for leads. Other input keys (profileUrls) still send plain links.
+- Not verified against the real Actor: the fix follows Apify's own error message, and tests are mocked.
+
 0.9.2
 - When Apify rejects a run as invalid input (HTTP 400), the message now includes Apify's own reason ("Apify said: ..."), which names the input field it did not accept. Only Apify's input-validation reason is shown; other error text is never echoed, and anything that looks like a token is hidden. This is to find out exactly why a link is rejected. No other behaviour changes.
 
