@@ -1,3 +1,13 @@
+0.9.0
+- Every account now works with no keys of its own. Anyone who signs up with an email and password can add a lead with only a LinkedIn link: the profile is read with the server's Apify token and analysed with the server's AI key. The "owner account only" rule for LinkedIn reading is gone (the "APIFY_API_TOKEN is not set" reason stays).
+- An account can still add its own AI key in Settings. It takes priority and is never required. The "Demo mode / add an AI key" notices now appear only when the server itself has no AI key. The Apollo key stays optional; the server's Apollo key still serves only the owner.
+- Cost protection, enforced on the server: LINKEDIN_READS_PER_DAY (default 10) profile reads and AI_ACTIONS_PER_DAY (default 30) AI actions per account per day (UTC). The owner is never limited, and an account on its own AI key is not limited on AI actions. At the limit the lead or screen says "Daily limit reached. Try again tomorrow." (coach, profile builder and Test connection return it too). Counters start again each day.
+- A read that fails or finds nothing is not counted. A profile an account has already read is kept for that account only and reused, so analysing again, or adding the same link again, never calls Apify twice.
+- Someone on the server's AI key cannot pick another model (they could have chosen a dearer one at the owner's cost). Their own key keeps their own model choice. Settings no longer shows any hint of the server's key.
+- Settings shows "Today: 3 of 10 profile reads, 12 of 30 AI actions".
+- FREE_CREDITS is replaced by these two limits and removed. Old credit counts left on accounts are ignored, so existing data keeps working. AI suggestions while typing in onboarding still run only for the owner or an account with its own key (the lists themselves work for everyone).
+- New tests: a non-owner reads LinkedIn; limits are enforced and reset; the owner is unlimited; a failed or empty read is not charged; the cache is not charged and is per account; isolation holds; usage is removed with the account. Mocked: no real Apify, OpenAI or MongoDB call has been made.
+
 0.8.4
 - New setting APIFY_INPUT_KEY (default profileUrls). The Actor "LinkedIn Profile Scraper No cookies" by supreme_coder takes its profile links in "urls", not "profileUrls", so it needs APIFY_INPUT_KEY=urls. Without it Apify rejects the run, and the lead says to check APIFY_ACTOR_ID and APIFY_INPUT_KEY.
 - The status line on the lead now reads "Profile read from LinkedIn via Apify (<actor>)" when LinkedIn reading worked (skips and failures already show their reason).
