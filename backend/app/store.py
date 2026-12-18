@@ -13,6 +13,7 @@ standalone MongoDB and on Atlas free tier alike.
 import logging
 import re
 import threading
+from datetime import datetime, timezone
 from typing import Any
 
 from pymongo import ASCENDING, DESCENDING, MongoClient, ReturnDocument
@@ -55,6 +56,8 @@ def ensure_indexes(d: Database) -> None:
     d.users.create_index("email", unique=True)
     d.profiles.create_index("user_id", unique=True)
     d.settings.create_index([("user_id", ASCENDING), ("key", ASCENDING)], unique=True)
+    d.profile_cache.create_index([("user_id", ASCENDING), ("url", ASCENDING)], unique=True)
+    d.usage.create_index("user_id")
     d.leads.create_index([("user_id", ASCENDING), ("created_at", DESCENDING)])
     d.leads.create_index([("user_id", ASCENDING), ("stage", ASCENDING)])
     d.leads.create_index([("user_id", ASCENDING), ("linkedin_url", ASCENDING)])
@@ -77,6 +80,10 @@ def next_id(d: Database, name: str) -> int:
 
 def _is_id_clash(e: DuplicateKeyError) -> bool:
     return "index: _id_" in str(e)  # MongoDB names the index in the message, for example "... index: _id_ dup key: ..."
+
+
+def _utc_day() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
 class Db:
@@ -219,13 +226,46 @@ class Db:
         row = self.d.users.find_one({}, {"_id": 1}, sort=[("_id", ASCENDING)])
         return row["_id"] if row else None
 
-    def inc_credits(self, user_id: int) -> None:
-        self.d.users.update_one({"_id": user_id}, {"$inc": {"credits_used": 1}})
+    # ---- daily usage (what the server pays for), one document per account per UTC day ----
+
+    def usage_reserve(self, kind: str, limit: int) -> bool:
+        """Take one unit of today's allowance, atomically. False when the allowance is used up. Parallel calls cannot overshoot."""
+        uid = self.require_uid()
+        if limit <= 0:
+            return False
+        day = _utc_day()
+        try:
+            self.d.usage.find_one_and_update(
+                {"_id": f"{uid}:{day}", "$or": [{kind: {"$lt": limit}}, {kind: {"$exists": False}}]},
+                {"$inc": {kind: 1}, "$setOnInsert": {"user_id": uid, "day": day}},
+                upsert=True,
+            )
+            return True
+        except DuplicateKeyError:  # today's document exists and the counter is at the limit
+            return False
+
+    def usage_refund(self, kind: str) -> None:
+        uid = self.require_uid()
+        self.d.usage.update_one({"_id": f"{uid}:{_utc_day()}", kind: {"$gt": 0}}, {"$inc": {kind: -1}})
+
+    def profile_cache_get(self, url: str) -> dict | None:
+        row = self.d.profile_cache.find_one({"user_id": self.require_uid(), "url": url})
+        return row.get("data") if row else None
+
+    def profile_cache_put(self, url: str, data: dict) -> None:
+        uid = self.require_uid()
+        self.d.profile_cache.update_one({"user_id": uid, "url": url}, {"$set": {"data": data, "at": utcnow()}}, upsert=True)
+
+    def usage_today(self) -> dict:
+        uid = self.require_uid()
+        return self.d.usage.find_one({"_id": f"{uid}:{_utc_day()}"}) or {}
 
     def delete_account(self, user_id: int) -> None:
         self.d.leads.delete_many({"user_id": user_id})
         self.d.profiles.delete_many({"user_id": user_id})
         self.d.settings.delete_many({"user_id": user_id})
+        self.d.usage.delete_many({"user_id": user_id})
+        self.d.profile_cache.delete_many({"user_id": user_id})
         self.d.users.delete_one({"_id": user_id})
         for key in [k for k in self._tracked if k[0] == "users" and k[1] == user_id]:
             self._tracked.pop(key)
