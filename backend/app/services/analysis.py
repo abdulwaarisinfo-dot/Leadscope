@@ -144,7 +144,7 @@ def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
     lead.location = lead.location or data.place()
     lead.company_website = lead.company_website or normalize_url(data.company_website)
     lead.profile_text = data.to_text()
-    db.log(lead, "profile_fetched", "Read the LinkedIn profile automatically")
+    db.log(lead, "profile_fetched", f"Profile read from LinkedIn via Apify ({env.apify_actor_id})")
     return ""
 
 
