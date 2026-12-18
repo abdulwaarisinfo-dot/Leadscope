@@ -34,6 +34,7 @@ class Settings(BaseSettings):
     apify_api_token: str = ""
     apify_actor_id: str = "atomus/linkedin-profile-scraper"
     apify_timeout_seconds: int = 240
+    apify_input_key: str = "profileUrls"  # the Actor's input field for profile links ("urls" for supreme_coder/linkedin-profile-scraper)
 
     # Run analysis in the request instead of a background worker (used by tests).
     analyze_inline: bool = False
