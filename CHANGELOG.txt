@@ -1,3 +1,9 @@
+0.8.2
+- Link-only leads no longer show invented content. When nothing about the person was read, the analysis keeps no verdict, no pitch, no follow-ups and no "peer or buyer" call. It shows a low, plainly labelled score and a neutral connection note ("Hi <first name>, I came across your profile and would like to connect.").
+- Apify now sends the standard {"profileUrls": [link]} input and the default Actor is atomus/linkedin-profile-scraper, which documents that it needs no LinkedIn account, login or cookies. The old default needed cookies and could not work from a link alone. Any Actor that takes "profileUrls" and needs no login can be set in APIFY_ACTOR_ID.
+- The reader understands that Actor's nested shape (profile, location, position_groups, educations, company) and fills in the company website too, so the existing website research runs. Not-found, free-limit and temporary-error replies become clear messages.
+- Needs only APIFY_API_TOKEN. Unverified against the real Actor: tests are mocked.
+
 0.8.1
 - A LinkedIn link alone is now enough to add and analyze a lead. No Apollo key is needed or asked for. The "Add and analyze" button works with just the link, and the extra-details box no longer opens by default.
 - With only a link, nothing about the person is read, so the analysis is told not to invent anything and every result carries the note "Only the LinkedIn link was given, so nothing about this person was read. Paste their profile text for a real analysis." Apollo and Apify still fill the details in automatically when they are set up.
