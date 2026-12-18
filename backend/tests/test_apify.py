@@ -370,3 +370,28 @@ def test_a_400_includes_apifys_own_reason_without_any_key(client, env, monkeypat
     with pytest.raises(apify.ApifyError) as e:
         apify.fetch_profile(env, URL)
     assert "Apify said: Input is not valid" in str(e.value) and "SECRET" not in str(e.value)
+
+
+def test_real_shaped_output_with_awkward_keys_and_numbers_is_stored_and_read(client, env, monkeypatch):
+    item = {"firstName": "WARIS", "lastName": "ALI", "headline": "Co-Founder at Flintel", "jobTitle": "Co-Founder", "companyName": "FlyRank AI",
+            "geoLocationName": "Faisalabad, Punjab, Pakistan", "geoCountryName": "Pakistan", "countryCode": "PK", "followerCount": 1359, "connectionsCount": 500,
+            "inputUrl": URL, "publicIdentifier": "sara-khan", "summary": "I build AI systems.", "currentCompany": {"name": "FlyRank AI", "a.b": 1},
+            "positions": [{"title": "Co-Founder", "companyName": "Flintel", "timePeriod": {"startDate": {"year": 2024}}, "$odd": 1}],
+            "educations": [{"schoolName": "GCUF", "timePeriod": {"startDate": {"year": 2018}}}], "skills": [{"name": "Python"}, "FastAPI"],
+            "created": 1234567890123, "id": 2**70, "birthDate": None, "premium": False, "mutualConnections": {"count": 0, "$ref": "x"}, 5: "int key"}
+    serve(monkeypatch, FakeApify(items=[item]))
+    other = make_client("someone@example.com")
+    lead = add(other, linkedin_url=URL)
+    assert lead["full_name"] == "WARIS ALI" and lead["company_name"] == "FlyRank AI" and lead["analysis_status"] == "done"
+    assert any(a["kind"] == "profile_fetched" for a in lead["activities"])
+
+
+def test_an_unexpected_crash_in_a_read_becomes_a_message_not_a_500(client, env, monkeypatch):
+    serve(monkeypatch, FakeApify())
+    monkeypatch.setattr("app.store.Db.profile_cache_put", lambda self, url, data: (_ for _ in ()).throw(RuntimeError("boom")))
+    other = make_client("someone@example.com")
+    lead = add(other, linkedin_url=URL)
+    assert lead["analysis_status"] == "done" and any("Something unexpected" in a["note"] for a in lead["activities"])
+    assert other.get("/api/settings").json()["linkedin_reads_used"] == 0
+    r = other.post("/api/profile/analyze", json={"linkedin_url": URL, "description": "I run a small studio."})
+    assert r.status_code == 200 and any("not read" in n for n in r.json()["notes"])
