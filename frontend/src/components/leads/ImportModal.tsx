@@ -91,7 +91,7 @@ export function ImportModal({ open, onClose }: { open: boolean; onClose: () => v
           <p className="text-xs text-ink3">{file ? `${(file.size / 1024).toFixed(0)} KB · click to change` : "Up to 500 rows. We read name, title, company, email, LinkedIn URL and website."}</p>
           <input ref={input} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => pick(e.target.files?.[0])} />
         </div>
-        <Checkbox checked={analyze} onChange={setAnalyze} label="Analyze every lead now" hint="Uses your AI key once per lead. Turn off to review the list first and analyze later." />
+        <Checkbox checked={analyze} onChange={setAnalyze} label="Analyze every lead now" hint="Uses one AI action per lead. Turn off to review the list first and analyze later." />
         <Checkbox checked={enrich && !!settings?.apollo_configured} disabled={!settings?.apollo_configured} onChange={setEnrich} label="Look up missing emails with Apollo" hint={settings?.apollo_configured ? "Uses Apollo credits for each person without an email." : "Add your Apollo key in Settings to turn this on."} />
         {error && <Banner tone="error">{error}</Banner>}
       </div>
