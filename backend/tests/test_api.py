@@ -423,13 +423,14 @@ def test_url_only_lead_fails_clearly_when_apollo_has_no_match(client, monkeypatc
     monkeypatch.setattr(apollo.httpx, "post", lambda *a, **k: FakeResp(200, {"person": None}))
     r = client.post("/api/leads", json={"linkedin_url": "https://linkedin.com/in/nobody-here", "enrich": True})
     lead = client.get(f"/api/leads/{r.json()['id']}").json()
-    assert lead["analysis_status"] == "failed" and "Paste" in lead["analysis_error"]
+    assert lead["analysis_status"] == "done" and any("nothing about this person was read" in g for g in lead["analysis"]["data_gaps"])
 
 
-def test_url_only_lead_without_apollo_explains_what_to_do(client):
+def test_url_only_lead_without_apollo_still_analyzes_and_says_nothing_was_read(client):
     r = client.post("/api/leads", json={"linkedin_url": "https://linkedin.com/in/someone-else"})
     lead = client.get(f"/api/leads/{r.json()['id']}").json()
-    assert lead["analysis_status"] == "failed" and "Apollo key" in lead["analysis_error"]
+    assert lead["analysis_status"] == "done" and any("nothing about this person was read" in g for g in lead["analysis"]["data_gaps"])
+    assert lead["profile_text"] == "" and lead["job_title"] == "" and lead["company_name"] == ""  # nothing was invented
 
 
 # ---------- template, migration and reply coach ----------
