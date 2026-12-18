@@ -31,8 +31,8 @@ export function AddLeadModal({ open, onClose, onCreated, onOpenExisting }: { ope
   const apolloOn = enrich && !!settings?.apollo_configured && !form.email;
   const hasText = form.profile_text.trim().length >= 40;
   const urlOnly = !hasText && form.linkedin_url.trim().length > 10;
-  // A bare URL gives the AI nothing to read (LinkedIn cannot be fetched). Only Apollo can fill that gap.
-  const canSubmit = hasText || (urlOnly && apolloOn);
+  // A LinkedIn link alone is enough to add and analyze. Apollo (or pasted text) only makes the result sharper.
+  const canSubmit = hasText || urlOnly;
 
   const submit = async () => {
     if (!canSubmit || busy) return;
@@ -81,7 +81,7 @@ export function AddLeadModal({ open, onClose, onCreated, onOpenExisting }: { ope
       }
     >
       <div onKeyDown={(e) => (e.metaKey || e.ctrlKey) && e.key === "Enter" && submit()} className="space-y-4">
-        <Field label="LinkedIn profile link" hint={settings?.apollo_configured ? "This is enough. We look up their name, role, company and email, then research the company." : undefined}>
+        <Field label="LinkedIn profile link" hint={settings?.apollo_configured ? "This is enough. We look up their name, role, company and email, then research the company." : "This is enough to add and analyze. Paste their profile text below for a sharper result."}>
           <Input autoFocus value={form.linkedin_url} onChange={(e) => set("linkedin_url", e.target.value)} placeholder="linkedin.com/in/…" />
         </Field>
         <Checkbox
@@ -89,9 +89,9 @@ export function AddLeadModal({ open, onClose, onCreated, onOpenExisting }: { ope
           disabled={!settings?.apollo_configured || !!form.email}
           onChange={setEnrich}
           label="Look people up with Apollo"
-          hint={settings?.apollo_configured ? "Fills name, role, company and work email. Uses one Apollo credit when a match is found." : "Add your Apollo key in Settings so a link alone is enough."}
+          hint={settings?.apollo_configured ? "Fills name, role, company and work email. Uses one Apollo credit when a match is found." : "Optional. Add an Apollo key in Settings to fill these in automatically."}
         />
-        <details className="group rounded-xl border border-line" open={!!form.profile_text || !settings?.apollo_configured}>
+        <details className="group rounded-xl border border-line" open={!!form.profile_text}>
           <summary className="cursor-pointer select-none px-3.5 py-2.5 text-sm font-medium text-ink2 hover:text-ink">More details (optional, makes the result sharper)</summary>
           <div className="space-y-4 border-t border-line px-3.5 py-3.5">
             <Field label="Profile text" hint="Open their profile, press Ctrl/⌘ + A, then Ctrl/⌘ + C, and paste here. Extra page noise is fine.">
