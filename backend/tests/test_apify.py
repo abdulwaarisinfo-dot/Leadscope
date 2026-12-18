@@ -362,3 +362,11 @@ def test_status_line_names_the_actor_when_the_read_worked(client, env, monkeypat
     serve(monkeypatch, FakeApify())
     lead = add(client, linkedin_url=URL)
     assert any(a["kind"] == "profile_fetched" and a["note"] == "Profile read from LinkedIn via Apify (curious_coder/linkedin-profile-scraper)" for a in lead["activities"])
+
+
+def test_a_400_includes_apifys_own_reason_without_any_key(client, env, monkeypatch):
+    body = {"error": {"type": "invalid-input", "message": "Input is not valid: Field input.urls must be array of objects with a url"}}
+    serve(monkeypatch, FakeApify(fail_at="/runs", fail_code=400, fail_json=body))
+    with pytest.raises(apify.ApifyError) as e:
+        apify.fetch_profile(env, URL)
+    assert "Apify said: Input is not valid" in str(e.value) and "SECRET" not in str(e.value)
