@@ -32,7 +32,7 @@ class Settings(BaseSettings):
 
     # Optional LinkedIn profile reading through Apify (server secret; owner account only; never shown in the app).
     apify_api_token: str = ""
-    apify_actor_id: str = "curious_coder/linkedin-profile-scraper"
+    apify_actor_id: str = "atomus/linkedin-profile-scraper"
     apify_timeout_seconds: int = 240
 
     # Run analysis in the request instead of a background worker (used by tests).
