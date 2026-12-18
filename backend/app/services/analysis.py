@@ -237,13 +237,19 @@ def run_analysis(lead_id: int) -> None:
             except (WebsiteError, httpx.HTTPError) as e:
                 site_error = str(e) or "The website could not be read."
 
-        if not (len((lead.profile_text or "").strip()) >= 40 or lead.job_title or lead.company_name):
-            if apify_error:
-                why = apify_error
-            elif not cfg.apollo_api_key:
-                why = "There is nothing to analyze yet. Paste the profile text, or add an Apollo key in Settings so a LinkedIn link is enough."
-            else:
-                why = "Apollo could not find this person, so there is nothing to analyze. Paste their profile text instead."
+        thin = not (len((lead.profile_text or "").strip()) >= 40 or lead.job_title or lead.company_name)
+        if thin and lead.linkedin_url:
+            # A LinkedIn link alone is enough to run the analysis. Nothing was read from the profile, so say so plainly
+            # and tell the AI not to invent anything.
+            slug = lead.linkedin_url.rstrip("/").rsplit("/", 1)[-1].replace("-", " ")
+            slug = re.sub(r"[^\w ]", "", slug)[:60]
+            apollo_note = (
+                (apollo_note + "\n" if apollo_note else "")
+                + f"NO PROFILE DATA: only the LinkedIn link was given (it ends in '{slug}'). Nothing about this person was read. "
+                "Do not invent a role, company, location or any detail. Mark every unknown criterion unknown and keep the score low."
+            )
+        elif thin:
+            why = "There is nothing to analyze yet. Add a LinkedIn link or paste the profile text."
             lead.analysis_status, lead.analysis_error = "failed", why
             pipeline.refresh(lead, cfg)
             db.log(lead, "analysis_failed", why)
@@ -276,6 +282,11 @@ def run_analysis(lead_id: int) -> None:
                 "The message still has blanks to fill in: " + ", ".join(left[:4]) + ". Add them under Your outreach in the business profile."
             )
 
+        if thin and lead.linkedin_url:
+            result.data_gaps.append(
+                "Only the LinkedIn link was given, so nothing about this person was read. Paste their profile text for a real analysis."
+                + (f" ({apify_error})" if apify_error else "")
+            )
         if site_error:
             result.data_gaps.append(f"Company website could not be read: {site_error}")
         elif not url:
