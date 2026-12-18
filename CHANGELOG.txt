@@ -1,8 +1,9 @@
 0.8.0
-- LinkedIn profile reading with Apify (optional, off until you set APIFY_API_TOKEN). Add a lead with only a LinkedIn profile link and the owner account's server reads the profile through the Apify Actor curious_coder/linkedin-profile-scraper, fills name, job title, company and location, builds the profile text, and hands it to the normal analysis. The full normalized profile (headline, about, experience, education, skills, certifications, languages, company link, picture link) is kept on the lead.
-- Only a single "add lead" with a link and no pasted text uses it. Pasted text, CSV import, other accounts and every other path work exactly as before. If Apify fails, the lead shows a clear reason (bad token, no credit, rate limit, timeout, empty result, private profile) and no secret is ever shown.
-- New variables: APIFY_API_TOKEN, APIFY_LINKEDIN_COOKIES (JSON cookie list, required by the Actor), APIFY_USER_AGENT (required by the Actor), and optional APIFY_ACTOR_ID, APIFY_PROXY_COUNTRY, APIFY_TIMEOUT_SECONDS. See .env.example.
-- 31 new tests with Apify fully mocked.
+- LinkedIn profile reading with Apify (optional, off until you set APIFY_API_TOKEN). Add a lead with only a LinkedIn profile link and the owner account's server runs the configured Apify Actor with that link, fills name, job title, company and location, builds the profile text, and hands it to the normal analysis. The full normalized profile (headline, about, experience, education, skills, certifications, languages, company link, picture link) is kept on the lead.
+- Needs only APIFY_API_TOKEN (plus optional APIFY_ACTOR_ID and APIFY_TIMEOUT_SECONDS). No LinkedIn cookies, no user agent, no session credentials are used or accepted. The Actor receives only the profile link (urls) and the proxy setting its schema requires.
+- Important limit: the default Actor, curious_coder/linkedin-profile-scraper, documents that it needs LinkedIn cookies. With it Apify rejects the run and the lead says so clearly. To use this feature, set APIFY_ACTOR_ID to an Actor that works from a profile link alone and accepts "urls".
+- Only a single "add lead" with a link and no pasted text uses it. Pasted text, CSV import, other accounts and every other path work exactly as before. Failures (bad token, no credit, rate limit, timeout, empty result, private profile) show a clear reason and never a secret.
+- 33 new tests with Apify fully mocked.
 
 0.7.1
 - Upwork is removed from the backend (the profile reader no longer accepts or reads an Upwork link). The onboarding screen already had only website and LinkedIn.
