@@ -431,6 +431,10 @@ def test_url_only_lead_without_apollo_still_analyzes_and_says_nothing_was_read(c
     lead = client.get(f"/api/leads/{r.json()['id']}").json()
     assert lead["analysis_status"] == "done" and any("nothing about this person was read" in g for g in lead["analysis"]["data_gaps"])
     assert lead["profile_text"] == "" and lead["job_title"] == "" and lead["company_name"] == ""  # nothing was invented
+    an = lead["analysis"]  # and the AI's guesses are not shown: no verdict, no pitch, only a plain connection note
+    assert an["prospect_type"] == "" and an["why_fit"] == "" and an["offer"] == "" and an["pros"] == [] and an["follow_ups"] == []
+    assert an["fit_label"] == "weak" and an["fit_score"] <= 10 and an["confidence"] == "low"
+    assert an["linkedin_invite_note"] == "Hi Someone, I came across your profile and would like to connect."
 
 
 # ---------- template, migration and reply coach ----------
