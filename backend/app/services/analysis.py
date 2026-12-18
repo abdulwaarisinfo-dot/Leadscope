@@ -14,8 +14,8 @@ from ..schemas import ICP, Analysis, Criterion, Message, ProfileAnalyzeIn, Profi
 from . import demo, pipeline, prompts
 from . import apify
 from .apollo import ApolloError, ApolloResult, match_person
-from .llm import LLMError, generate_json
-from .settings_store import EffectiveConfig, charge, effective
+from .llm import LIMIT_MESSAGE, LLMError, generate_json, reserve_ai
+from .settings_store import EffectiveConfig, effective
 from .website import SiteSnapshot, WebsiteError, normalize_url, read_company_site
 
 log = logging.getLogger("leadscope")
@@ -116,8 +116,10 @@ def enrich_lead(db: Db, lead: Lead, cfg: EffectiveConfig) -> ApolloResult | None
 
 def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
     """Read a pasted LinkedIn link through Apify when nothing else was given. Returns a message to show on the lead when it
-    could not or did not run, or "" when it worked or did not apply. Only the owner account (the server's Apify token is the
-    owner's) and only single adds: pasted text, CSV imports and everything else behave exactly as before."""
+    could not or did not run, or "" when it worked or did not apply. Any account can use it (the server's Apify token pays), up
+    to LINKEDIN_READS_PER_DAY reads a day for accounts other than the owner. Only single adds: pasted text, CSV imports and
+    everything else behave exactly as before. A failed or not-found read costs no read, and a profile this account already
+    read is reused, so running the analysis again never calls Apify twice."""
     env = get_settings()
     if not (lead.source == "paste" and lead.linkedin_url and lead.profile_data is None):
         return ""
@@ -127,16 +129,29 @@ def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
         msg = "LinkedIn reading did not run: APIFY_API_TOKEN is not set on the server."
         db.log(lead, "profile_fetch_skipped", msg)
         return msg
-    owner = db.get_user(lead.user_id)
-    if not (owner and owner.is_admin):
-        msg = "LinkedIn reading did not run: only the owner account (the first account created on this server) can use it."
-        db.log(lead, "profile_fetch_skipped", msg)
-        return msg
-    try:
-        data = apify.fetch_profile(env, lead.linkedin_url)
-    except apify.ApifyError as e:
-        db.log(lead, "profile_fetch_failed", str(e))
-        return str(e)
+    url = lead.linkedin_url
+    cached = db.profile_cache_get(url)
+    if cached:
+        data = apify.ProfileData(**cached)
+        how = "Profile read from LinkedIn earlier (reused, no new read)"
+    else:
+        owner = db.get_user(lead.user_id)
+        reserved = False
+        if not (owner and owner.is_admin):
+            if not db.usage_reserve("linkedin_reads", max(0, env.linkedin_reads_per_day)):
+                msg = f"{LIMIT_MESSAGE} (LinkedIn profile reading did not run.)"
+                db.log(lead, "profile_fetch_skipped", msg)
+                return msg
+            reserved = True
+        try:
+            data = apify.fetch_profile(env, url)
+        except apify.ApifyError as e:
+            if reserved:
+                db.usage_refund("linkedin_reads")  # a failed or not-found read is not charged
+            db.log(lead, "profile_fetch_failed", str(e))
+            return str(e)
+        db.profile_cache_put(url, data.as_document())
+        how = f"Profile read from LinkedIn via Apify ({env.apify_actor_id})"
     lead.profile_data = data.as_document()
     lead.full_name = lead.full_name or data.full_name
     lead.job_title = lead.job_title or data.job_title
@@ -144,7 +159,7 @@ def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
     lead.location = lead.location or data.place()
     lead.company_website = lead.company_website or normalize_url(data.company_website)
     lead.profile_text = data.to_text()
-    db.log(lead, "profile_fetched", f"Profile read from LinkedIn via Apify ({env.apify_actor_id})")
+    db.log(lead, "profile_fetched", how)
     return ""
 
 
@@ -265,6 +280,7 @@ def run_analysis(lead_id: int) -> None:
 
         try:
             if cfg.llm_configured:
+                reserve_ai(db, cfg)
                 result = _validated(
                     cfg,
                     prompts.ANALYSIS_SYSTEM,
@@ -273,7 +289,6 @@ def run_analysis(lead_id: int) -> None:
                 )
                 result.demo = False
                 apply_scoring(result, profile)
-                charge(db, cfg)
             else:
                 result = Analysis.model_validate(demo.demo_analysis(profile, lead, site))
         except LLMError as e:
@@ -368,8 +383,8 @@ def _clean_list(items: list[str], limit: int = 12) -> list[str]:
 
 
 def suggest_terms(db: Db, body: SuggestIn) -> SuggestOut:
-    """Open-ended typing suggestions. Only when the account uses its own AI key (or is the owner): free server credits
-    are not spent on suggestions while someone types."""
+    """Open-ended typing suggestions. Only when the account uses its own AI key (or is the owner): the server's daily AI
+    actions are not spent on suggestions while someone types."""
     cfg = effective(db)
     if not cfg.llm_configured or cfg.uses_server_key:
         return SuggestOut(items=[], ai=False)
@@ -426,13 +441,13 @@ def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggest
         raise ValueError(notes[-1] if notes else "Add your website, paste a short description of your business, or fill in the next steps by hand.")
 
     if cfg.llm_configured:
+        reserve_ai(db, cfg)
         result = _validated(
             cfg,
             prompts.BUSINESS_SYSTEM,
             prompts.business_user(site.text if site else "", description, url, linkedin_text),
             BusinessResult,
         )
-        charge(db, cfg)
         is_demo = False
     else:
         result = BusinessResult.model_validate(demo.demo_business(site, description, url))
