@@ -643,7 +643,7 @@ def test_onboarding_reads_every_source_it_can_and_says_what_it_could_not(client,
     assert r.status_code == 200, r.text
     d = r.json()
     assert d["read"] == ["Your website", "What you pasted"]
-    assert any("LinkedIn does not allow" in n for n in d["notes"])
+    assert any("not read" in n and "APIFY_API_TOKEN is not set" in n and "Paste your About" in n for n in d["notes"])
     assert d["profile"]["sender_name"] == "Hamza Ali" and d["profile"]["services"] == ["AI chatbots", "Voice agents"]
     assert d["suggestions"]["services"] == ["WhatsApp bots", "CRM setup"] and d["suggestions"]["pains"] == ["Missed calls"]
     assert "We build AI assistants for clinics." in seen["user"] and "I run Flintel." in seen["user"]
