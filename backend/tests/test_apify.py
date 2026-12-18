@@ -221,7 +221,8 @@ def test_pasted_text_never_calls_apify(client, env, monkeypatch):
 def test_apify_failure_gives_a_clear_message_on_the_lead(client, env, monkeypatch):
     serve(monkeypatch, FakeApify(status="FAILED"))
     lead = add(client, linkedin_url=URL)
-    assert lead["analysis_status"] == "failed" and "reading failed" in lead["analysis_error"]
+    assert lead["analysis_status"] == "done"  # the link alone still analyzes
+    assert any("reading failed" in g for g in lead["analysis"]["data_gaps"])
     assert any(a["kind"] == "profile_fetch_failed" for a in lead["activities"])
     assert "SECRET" not in json.dumps(lead)
 
@@ -236,10 +237,10 @@ def test_off_by_default_and_other_accounts_never_use_the_owner_secrets(client, e
     fake = serve(monkeypatch, FakeApify())
     other = make_client("someone@example.com")
     lead = add(other, linkedin_url=URL)
-    assert fake.calls == [] and lead["analysis_status"] == "failed"
+    assert fake.calls == [] and lead["analysis_status"] == "done"
     monkeypatch.setattr(env, "apify_api_token", "")
     lead = add(client, linkedin_url="https://www.linkedin.com/in/other-person")
-    assert fake.calls == [] and lead["analysis_status"] == "failed"  # same message as before this feature
+    assert fake.calls == [] and lead["analysis_status"] == "done"
 
 
 def test_csv_import_is_unchanged(client, env, monkeypatch):
