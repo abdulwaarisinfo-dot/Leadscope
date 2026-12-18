@@ -46,8 +46,10 @@ class EffectiveConfig:
     followup_gaps: list[int]
     invite_check_days: int
     closeout_days: int
-    uses_server_key: bool = False  # true when the account is spending the server's free credits
-    credits_left: int | None = None  # None means unlimited or not applicable
+    uses_server_key: bool = False  # true when a non-owner account is on the server's AI key (so the daily AI limit applies)
+    has_own_key: bool = False  # the account saved its own key for the chosen provider
+    ai_actions_limit: int | None = None  # per day; None means unlimited (owner, or the account's own key)
+    linkedin_reads_limit: int | None = None  # per day; None means unlimited (owner)
 
     @property
     def llm_configured(self) -> bool:
@@ -65,18 +67,18 @@ def effective(db: Db) -> EffectiveConfig:
     env = get_settings()
     user = db.get_user(db.require_uid())
     admin = bool(user and user.is_admin)
-    credits_left = None if admin else max(0, env.free_credits - (user.credits_used if user else 0))
-    server_ok = admin or bool(credits_left)
-
     own = {p: get_value(db, f"{p}_api_key") or "" for p in ("openai", "anthropic")}
-    server = {"openai": env.openai_api_key, "anthropic": env.anthropic_api_key} if server_ok else {"openai": "", "anthropic": ""}
+    server = {"openai": env.openai_api_key, "anthropic": env.anthropic_api_key}
     keys = {p: own[p] or server[p] for p in own}
     provider = get_value(db, "llm_provider")
     if provider is None:
-        provider = env.llm_provider if server_ok else ""
+        provider = env.llm_provider
     if not provider:
         provider = next((p for p in ("openai", "anthropic") if keys[p]), "")
-    model = get_value(db, "llm_model") or (env.llm_model if server_ok else "") or DEFAULT_MODELS.get(provider, "")
+    own_key = bool(own.get(provider))
+    # Someone on the server's key cannot pick a pricier model on the owner's bill; the model name is theirs only with their own key.
+    chosen = get_value(db, "llm_model") if (own_key or admin) else ""
+    model = chosen or env.llm_model or DEFAULT_MODELS.get(provider, "")
 
     gaps_raw = get_value(db, "followup_gaps")
     try:
@@ -92,18 +94,11 @@ def effective(db: Db) -> EffectiveConfig:
         followup_gaps=gaps or DEFAULT_GAPS,
         invite_check_days=_int(get_value(db, "invite_check_days"), 7),
         closeout_days=_int(get_value(db, "closeout_days"), 7),
-        uses_server_key=bool(keys.get(provider)) and not own.get(provider) and not admin,
-        credits_left=credits_left,
+        uses_server_key=bool(keys.get(provider)) and not own_key and not admin,
+        has_own_key=own_key,
+        ai_actions_limit=None if (admin or own_key) else max(0, env.ai_actions_per_day),
+        linkedin_reads_limit=None if admin else max(0, env.linkedin_reads_per_day),
     )
-
-
-def charge(db: Db, cfg: EffectiveConfig) -> None:
-    """Count one AI call against the free credits when the server's key paid for it. Atomic, so parallel calls all count."""
-    if cfg.uses_server_key:
-        db.inc_credits(db.require_uid())
-        user = db.get_user(db.require_uid())
-        if user is not None:
-            db.refresh(user)
 
 
 def hint(secret: str) -> str:
