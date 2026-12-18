@@ -42,14 +42,13 @@ def test_bad_replies_and_bad_input(client, monkeypatch):
     assert client.post("/api/profile/suggest", json={"field": "roles", "query": "x" * 61}).status_code == 422
 
 
-def test_free_server_credits_are_not_spent_on_typing_suggestions(client, monkeypatch):
+def test_server_ai_actions_are_not_spent_on_typing_suggestions(client, monkeypatch):
     monkeypatch.setattr(get_settings(), "openai_api_key", "sk-server")
-    monkeypatch.setattr(get_settings(), "free_credits", 5)
     other = make_client("free@example.com")  # not the owner, so it would run on the server's key
     called = []
     monkeypatch.setattr(analysis, "generate_json", lambda *a, **k: called.append(1) or {"items": ["X Y"]})
     assert other.post("/api/profile/suggest", json={"field": "services", "query": "web"}).json() == {"items": [], "ai": False}
-    assert called == [] and other.get("/api/settings").json()["credits_left"] == 5
+    assert called == [] and other.get("/api/settings").json()["ai_actions_used"] == 0
 
 
 def test_suggestions_are_rate_limited_per_account(client, monkeypatch):
