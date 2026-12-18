@@ -4,7 +4,7 @@ from ..scope import user_db
 from ..store import Db
 from ..schemas import SettingsIn, SettingsOut
 from ..services import pipeline
-from ..services.llm import LLMError, generate_json
+from ..services.llm import LimitReached, LLMError, generate_json, reserve_ai
 from ..services.settings_store import delete_value, effective, hint, set_value
 
 router = APIRouter(prefix="/api/settings", tags=["settings"])
@@ -12,19 +12,23 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 def build(db: Db) -> SettingsOut:
     cfg = effective(db)
+    used = db.usage_today()
     return SettingsOut(
         llm_provider=cfg.llm_provider,
         llm_model=cfg.llm_model,
         llm_configured=cfg.llm_configured,
-        llm_key_hint=hint(cfg.llm_api_key),
+        llm_key_hint=hint(cfg.llm_api_key) if cfg.has_own_key else "",  # never a hint of the server's key
         apollo_configured=bool(cfg.apollo_api_key),
         apollo_key_hint=hint(cfg.apollo_api_key),
         followup_gaps=cfg.followup_gaps,
         invite_check_days=cfg.invite_check_days,
         closeout_days=cfg.closeout_days,
         auth_required=True,
-        credits_left=cfg.credits_left,
         uses_server_key=cfg.uses_server_key,
+        linkedin_reads_used=int(used.get("linkedin_reads", 0)),
+        linkedin_reads_limit=cfg.linkedin_reads_limit,
+        ai_actions_used=int(used.get("ai_actions", 0)),
+        ai_actions_limit=cfg.ai_actions_limit,
         demo_mode=not cfg.llm_configured,
     )
 
@@ -76,7 +80,10 @@ def test_llm(db: Db = Depends(user_db)):
     if not cfg.llm_configured:
         raise HTTPException(422, "Add an AI provider and key first.")
     try:
+        reserve_ai(db, cfg)
         generate_json(cfg, 'Reply with the JSON object {"ok": true}.', "ping")
+    except LimitReached as e:
+        raise HTTPException(429, str(e)) from e
     except LLMError as e:
         raise HTTPException(422, str(e)) from e
     return {"ok": True, "provider": cfg.llm_provider, "model": cfg.llm_model}
