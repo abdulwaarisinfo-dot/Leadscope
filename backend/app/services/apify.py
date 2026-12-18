@@ -1,9 +1,9 @@
 """Apify LinkedIn profile extraction: a LinkedIn profile URL in, normalized profile data out.
 
-Runs the Apify Actor named in APIFY_ACTOR_ID through Apify's HTTP API with only the profile link as input. The default
-Actor (curious_coder/linkedin-profile-scraper) documents a required LinkedIn cookie, which this app never supplies, so with it
-Apify rejects the run and the user gets a clear explanation. Point APIFY_ACTOR_ID at an Actor that works from a link alone
-(its input must accept "urls") to use this feature. The token comes from the server's environment only and is never stored,
+Runs the Apify Actor named in APIFY_ACTOR_ID through Apify's HTTP API with only the profile link as input ({"profileUrls": [url]}).
+The default, atomus/linkedin-profile-scraper, documents that it needs no LinkedIn account, login or cookies. Any Actor that takes
+"profileUrls" and needs no login can be used instead. An Actor that wants LinkedIn cookies is rejected by Apify and the user gets
+a clear explanation: this app never supplies cookies. The token comes from the server's environment only and is never stored,
 sent to the browser or put in an error message.
 """
 
@@ -56,6 +56,7 @@ class ProfileData:
     certifications: list[str] = field(default_factory=list)
     languages: list[str] = field(default_factory=list)
     company_linkedin_url: str = ""
+    company_website: str = ""
     profile_picture_url: str = ""
     raw: dict | None = None
 
@@ -107,9 +108,8 @@ def _actor_path(env: Settings) -> str:
 
 
 def _build_input(env: Settings, url: str) -> dict:
-    """Only the profile link, plus the proxy setting this Actor's schema marks required. No cookies, no session
-    credentials, no user agent: this app never sends LinkedIn login material."""
-    return {"urls": [url], "proxy": {"useApifyProxy": True}}
+    """Only the profile link. No cookies, no session credentials, no user agent: this app never sends LinkedIn login material."""
+    return {"profileUrls": [url]}
 
 
 # ---------- HTTP ----------
@@ -203,7 +203,18 @@ def fetch_profile(env: Settings, linkedin_url: str) -> ProfileData:
 
     if not isinstance(items, list) or not items or not isinstance(items[0], dict):
         raise ApifyError("LinkedIn returned no data for that profile. It may be private. Paste the profile text instead.")
-    return normalize(items[0], url)
+    row = items[0]
+    status = str(row.get("status") or "").lower()
+    if status == "not_found":
+        raise ApifyError("That profile is private, deleted, or not in the scraper's data. Paste the profile text instead.")
+    if status == "error":
+        kind = str(row.get("error_kind") or "")
+        if kind == "free_tier_limit":
+            raise ApifyError("The scraper's free monthly limit is used up. Upgrade the Apify plan, or paste the profile text instead.")
+        if kind == "temporarily_unavailable":
+            raise ApifyError("The scraper is temporarily unavailable. Try again later, or paste the profile text instead.")
+        raise ApifyError("The scraper could not read that profile. Check the link, or paste the profile text instead.")
+    return normalize(row.get("profile") if isinstance(row.get("profile"), dict) else row, url)
 
 
 # ---------- normalizing ----------
@@ -263,7 +274,37 @@ def _lines(v: Any, *name_keys: str, limit: int = 20) -> list[str]:
     return out
 
 
+def _reshape(item: dict) -> dict:
+    """Flatten the nested shape some Actors use (location{}, position_groups[], educations[]) into what the mapper reads."""
+    item = dict(item)
+    loc = item.get("location")
+    if isinstance(loc, dict):
+        item["location"] = _s(_first(loc, "short", "default")) or ", ".join(x for x in (_s(loc.get("city")), _s(loc.get("state"))) if x)
+        item.setdefault("country", _s(loc.get("country")))
+    groups = item.get("position_groups")
+    if isinstance(groups, list) and not item.get("experience"):
+        out = []
+        for g in groups:
+            if not isinstance(g, dict):
+                continue
+            co = g.get("company") if isinstance(g.get("company"), dict) else {}
+            when = g.get("date") if isinstance(g.get("date"), dict) else {}
+            for p in g.get("profile_positions") or [{}]:
+                p = p if isinstance(p, dict) else {}
+                span = p.get("date") if isinstance(p.get("date"), dict) else when
+                out.append({"title": p.get("title") or "", "companyName": co.get("name") or "", "startDate": span.get("start") or "", "endDate": span.get("end") or ""})
+        item["experience"] = out
+    edu = item.get("educations")
+    if isinstance(edu, list):
+        item["educations"] = [
+            {"schoolName": (e.get("school") or {}).get("name") if isinstance(e.get("school"), dict) else e.get("school"), "degree": e.get("degree_name") or e.get("degree"), "fieldOfStudy": e.get("field_of_study")}
+            for e in edu if isinstance(e, dict)
+        ]
+    return item
+
+
 def normalize(item: dict, url: str = "") -> ProfileData:
+    item = _reshape(item)
     positions = _first(item, "experience", "experiences", "positions", "position", "positionHistory", "workExperience")
     current = {}
     if isinstance(positions, list) and positions and isinstance(positions[0], dict):
@@ -271,7 +312,7 @@ def normalize(item: dict, url: str = "") -> ProfileData:
     elif isinstance(item.get("position"), dict):
         current = item["position"]
     company_obj = item.get("company") if isinstance(item.get("company"), dict) else {}
-    pic = _first(item, "profilePicture", "profilePictureUrl", "profileImageUrl", "pictureUrl", "photo", "image", "imgUrl", "avatar")
+    pic = _first(item, "profilePicture", "picture_url", "profilePictureUrl", "profileImageUrl", "pictureUrl", "photo", "image", "imgUrl", "avatar")
     if isinstance(pic, dict):
         pic = _first(pic, "url", "src")
 
@@ -294,14 +335,15 @@ def normalize(item: dict, url: str = "") -> ProfileData:
         company_name=company,
         location=_s(_first(item, "location", "locationName", "geoLocationName", "addressWithCountry", "city")),
         country=_s(_first(item, "country", "countryName", "geoCountryName", "countryCode")),
-        profile_url=valid_profile_url(_s(_first(item, "linkedinUrl", "profileUrl", "profile_url", "url", "inputUrl", "linkedin_url"))) or url,
-        public_identifier=_s(_first(item, "publicIdentifier", "public_identifier", "username", "vanityName")),
+        profile_url=valid_profile_url(_s(_first(item, "linkedinUrl", "input_url", "profileUrl", "profile_url", "url", "inputUrl", "linkedin_url"))) or url,
+        public_identifier=_s(_first(item, "publicIdentifier", "public_identifier", "identifier", "username", "vanityName")),
         about=_s(_first(item, "about", "summary", "bio", "description")),
         experience=_lines(positions, "title", "position", "role"),
         education=_lines(_first(item, "education", "educations", "schools"), "schoolName", "school", "name", "institution"),
         skills=_lines(_first(item, "skills", "skillsList"), "name", "skill", "title", limit=30),
         certifications=_lines(_first(item, "certifications", "certificates", "licenses"), "name", "title", "certificate"),
         languages=_lines(_first(item, "languages", "languageList"), "name", "language"),
+        company_website=_s(company_obj.get("website") or company_obj.get("domain")),
         company_linkedin_url=_s(_first(item, "companyLinkedinUrl", "companyLinkedInUrl", "company_linkedin_url", "companyUrl", "companyLink")) or _s(company_obj.get("url") or company_obj.get("linkedinUrl")),
         profile_picture_url=_s(pic),
     )
