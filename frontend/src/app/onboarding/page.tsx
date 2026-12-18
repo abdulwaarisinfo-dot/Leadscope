@@ -370,7 +370,7 @@ function SourcesStep({ p, editing, onAnalysis, onSkip, onContinue, setWebsite }:
         <SourceRow icon={<Globe className="h-[18px] w-[18px]" />} label="Website" placeholder="yourcompany.com" value={site} onChange={setSite} />
         <SourceRow icon={<Linkedin className="h-[18px] w-[18px]" />} label="LinkedIn profile" placeholder="linkedin.com/in/yourname" value={linkedin} onChange={setLinkedin} />
       </div>
-      <p className="mt-3 text-xs leading-relaxed text-ink3">LinkedIn does not allow tools to read its pages. If a link cannot be read, you can paste your About text instead. It works just as well.</p>
+      <p className="mt-3 text-xs leading-relaxed text-ink3">Your LinkedIn link is read for you when you continue. If it cannot be read, you will be told why, and you can paste your About text instead. It works just as well.</p>
 
       {showAbout ? (
         <Field label="Or paste a bio or About section" className="mt-5">
