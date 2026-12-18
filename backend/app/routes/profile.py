@@ -5,7 +5,7 @@ from ..scope import user_db
 from ..store import Db
 from ..schemas import ProfileAnalyzeIn, ProfileAnalyzeOut, ProfileIn, ProfileOut, SuggestIn, SuggestOut
 from ..services.analysis import analyze_business, get_profile, suggest_terms
-from ..services.llm import LLMError
+from ..services.llm import LimitReached, LLMError
 
 router = APIRouter(prefix="/api/profile", tags=["profile"])
 
@@ -41,6 +41,8 @@ def analyze(body: ProfileAnalyzeIn, db: Db = Depends(user_db)):
         profile, suggestions, demo, notes, read = analyze_business(db, body)
     except ValueError as e:
         raise HTTPException(422, str(e)) from e
+    except LimitReached as e:
+        raise HTTPException(429, str(e)) from e
     except LLMError as e:
         raise HTTPException(502, str(e)) from e
     return ProfileAnalyzeOut(profile=profile, demo=demo, notes=notes, read=read, suggestions=suggestions)
