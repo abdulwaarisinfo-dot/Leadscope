@@ -130,11 +130,16 @@ def _read_linkedin(db: Db, url: str) -> tuple["apify.ProfileData | None", str, b
         reserved = True
     try:
         data = apify.fetch_profile(env, url)
+        db.profile_cache_put(url, data.as_document())
     except apify.ApifyError as e:
         if reserved:
             db.usage_refund("linkedin_reads")
         return None, str(e), False
-    db.profile_cache_put(url, data.as_document())
+    except Exception:  # never let a profile read take the page down; the traceback is in the server log
+        log.exception("LinkedIn profile read crashed for %s", url)
+        if reserved:
+            db.usage_refund("linkedin_reads")
+        return None, "Something unexpected went wrong while reading that profile.", False
     return data, "", False
 
 
