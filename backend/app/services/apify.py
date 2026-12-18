@@ -111,7 +111,8 @@ def _actor_path(env: Settings) -> str:
 def _build_input(env: Settings, url: str) -> dict:
     """Only the profile link. No cookies, no session credentials, no user agent: this app never sends LinkedIn login material."""
     key = (env.apify_input_key or "profileUrls").strip() or "profileUrls"
-    return {key: [url]}
+    # The "urls" field of the supreme_coder Actor takes request objects ({"url": link}); plain strings are rejected as invalid URLs.
+    return {key: [{"url": url}] if key == "urls" else [url]}
 
 
 # ---------- HTTP ----------
