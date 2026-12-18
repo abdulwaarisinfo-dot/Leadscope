@@ -1,3 +1,8 @@
+0.9.4
+- Fix: after Apify returned the profile (the run and dataset calls succeeded), the app showed "Something went wrong on the server". Cause not yet confirmed from the server traceback; the likely cause is the raw Actor output being saved as-is, and MongoDB refuses some values (for example numbers over 8 bytes, or field names with a dot or a leading $). The raw output is now cleaned before it is saved.
+- A crash while reading a profile can no longer take the page down: it becomes a plain message ("Something unexpected went wrong while reading that profile."), the read is not counted, and the traceback is written to the server log (search for "LinkedIn profile read crashed").
+- New mocked tests with a dashboard-shaped item and awkward keys and numbers, and for the crash guard.
+
 0.9.3
 - Fix: with APIFY_INPUT_KEY=urls (the supreme_coder "No cookie" Actor) the link is now sent as {"urls": [{"url": "<link>"}]}. Apify rejected the plain-text form with "Items in input.urls ... do not contain valid URLs", which is why no profile was read in onboarding or for leads. Other input keys (profileUrls) still send plain links.
 - Not verified against the real Actor: the fix follows Apify's own error message, and tests are mocked.
