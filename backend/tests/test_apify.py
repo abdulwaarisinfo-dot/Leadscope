@@ -25,9 +25,9 @@ ITEM = {
 class FakeApify:
     """Plays Apify's API. `items` is what the dataset returns; `status` is the run's final status."""
 
-    def __init__(self, items=None, status="SUCCEEDED", polls_running=1, fail_at=None, fail_code=0):
+    def __init__(self, items=None, status="SUCCEEDED", polls_running=1, fail_at=None, fail_code=0, fail_json=None):
         self.items, self.status, self.polls_running = [ITEM] if items is None else items, status, polls_running
-        self.fail_at, self.fail_code = fail_at, fail_code
+        self.fail_at, self.fail_code, self.fail_json = fail_at, fail_code, fail_json
         self.calls, self.inputs, self.headers, self.aborted, self._polls = [], [], [], False, 0
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -37,7 +37,7 @@ class FakeApify:
         if self.fail_at and self.fail_at in path:
             if self.fail_code == 0:
                 raise httpx.ConnectError("boom")
-            return httpx.Response(self.fail_code, json={"error": {"message": "secret-detail"}})
+            return httpx.Response(self.fail_code, json=self.fail_json or {"error": {"message": "secret-detail"}})
         if request.method == "POST" and path.endswith("/runs"):
             self.inputs.append(json.loads(request.content))
             return httpx.Response(201, json={"data": {"id": "run1", "status": "READY", "defaultDatasetId": "ds1"}})
@@ -56,10 +56,8 @@ class FakeApify:
 @pytest.fixture()
 def env(monkeypatch):
     s = get_settings()
-    for k, v in {
-        "apify_api_token": "apify_api_SECRETTOKEN", "apify_linkedin_cookies": json.dumps([{"name": "li_at", "value": "SECRETCOOKIE"}]),
-        "apify_user_agent": "Mozilla/5.0 test", "apify_proxy_country": "us", "apify_timeout_seconds": 60, "apify_actor_id": "curious_coder/linkedin-profile-scraper",
-    }.items():
+    # API token only: no cookies, no user agent.
+    for k, v in {"apify_api_token": "apify_api_SECRETTOKEN", "apify_timeout_seconds": 60, "apify_actor_id": "curious_coder/linkedin-profile-scraper"}.items():
         monkeypatch.setattr(s, k, v)
     monkeypatch.setattr(apify, "_sleep", lambda s: None)
     return s
@@ -90,10 +88,11 @@ def test_invalid_profile_urls(raw, env, monkeypatch):
 # ---------- the service ----------
 
 
-def test_success_sends_the_documented_input_and_normalizes(env, monkeypatch):
+def test_success_sends_only_the_link_and_normalizes(env, monkeypatch):
     fake = serve(monkeypatch, FakeApify())
     d = apify.fetch_profile(env, URL)
-    assert fake.inputs == [{"cookie": [{"name": "li_at", "value": "SECRETCOOKIE"}], "urls": [URL], "userAgent": "Mozilla/5.0 test", "proxy": {"useApifyProxy": True, "apifyProxyCountry": "US"}}]
+    assert fake.inputs == [{"urls": [URL], "proxy": {"useApifyProxy": True}}]
+    assert "cookie" not in json.dumps(fake.inputs).lower() and "userAgent" not in fake.inputs[0]
     assert ("POST", "/v2/acts/curious_coder~linkedin-profile-scraper/runs") in fake.calls
     assert fake.headers[0]["authorization"] == "Bearer apify_api_SECRETTOKEN"
     assert (d.first_name, d.last_name, d.job_title, d.company_name, d.location, d.country) == ("Sara", "Khan", "Head of Operations", "Brightline Dental", "Lahore", "Pakistan")
@@ -136,8 +135,25 @@ def test_apify_http_errors_are_clear_and_never_leak_secrets(env, monkeypatch, co
     serve(monkeypatch, FakeApify(fail_at="/runs", fail_code=code))
     with pytest.raises(apify.ApifyError, match=text) as e:
         apify.fetch_profile(env, URL)
-    for secret in ("SECRETTOKEN", "SECRETCOOKIE", "secret-detail"):
+    for secret in ("SECRETTOKEN", "secret-detail"):
         assert secret not in str(e.value)
+
+
+def test_actor_that_requires_cookies_gets_a_clear_limitation_message(env, monkeypatch):
+    body = {"error": {"type": "invalid-input", "message": "Input is not valid: Field input.cookie is required"}}
+    serve(monkeypatch, FakeApify(fail_at="/runs", fail_code=400, fail_json=body))
+    with pytest.raises(apify.ApifyError) as e:
+        apify.fetch_profile(env, URL)
+    msg = str(e.value)
+    assert "needs a logged-in LinkedIn session" in msg and "APIFY_ACTOR_ID" in msg and "paste the profile text" in msg
+    assert "Input is not valid" not in msg  # Apify's own text is not echoed
+
+
+def test_the_actor_id_is_configurable(env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify())
+    monkeypatch.setattr(env, "apify_actor_id", "someone/cookieless-profile-scraper")
+    apify.fetch_profile(env, URL)
+    assert ("POST", "/v2/acts/someone~cookieless-profile-scraper/runs") in fake.calls
 
 
 def test_network_failure(env, monkeypatch):
@@ -165,19 +181,12 @@ def test_our_own_deadline_stops_the_run(env, monkeypatch):
     assert fake.aborted
 
 
-def test_missing_token_cookies_and_user_agent(env, monkeypatch):
+def test_only_the_token_is_required_and_a_missing_token_is_a_clear_error(env, monkeypatch):
+    assert not hasattr(env, "apify_linkedin_cookies") and not hasattr(env, "apify_user_agent")
     fake = serve(monkeypatch, FakeApify())
-    monkeypatch.setattr(env, "apify_linkedin_cookies", "")
-    with pytest.raises(apify.ApifyError, match="APIFY_LINKEDIN_COOKIES"):
-        apify.fetch_profile(env, URL)
-    monkeypatch.setattr(env, "apify_linkedin_cookies", "not json")
-    with pytest.raises(apify.ApifyError, match="not a JSON list"):
-        apify.fetch_profile(env, URL)
-    monkeypatch.setattr(env, "apify_linkedin_cookies", '[{"name":"li_at"}]')
-    monkeypatch.setattr(env, "apify_user_agent", "")
-    with pytest.raises(apify.ApifyError, match="APIFY_USER_AGENT"):
-        apify.fetch_profile(env, URL)
-    monkeypatch.setattr(env, "apify_api_token", "")
+    assert apify.fetch_profile(env, URL).full_name == "Sara Khan"  # works with the token alone
+    fake.calls.clear()
+    monkeypatch.setattr(env, "apify_api_token", "   ")
     with pytest.raises(apify.ApifyError, match="APIFY_API_TOKEN"):
         apify.fetch_profile(env, URL)
     assert fake.calls == []
@@ -200,7 +209,7 @@ def test_url_only_lead_is_filled_from_apify_then_analyzed(client, env, monkeypat
     assert lead["location"] == "Lahore, Pakistan" and lead["analysis_status"] == "done"
     assert "Details from LinkedIn" in lead["profile_text"] and "four-clinic dental group" in lead["profile_text"]
     assert any(a["kind"] == "profile_fetched" for a in lead["activities"])
-    assert "SECRETTOKEN" not in json.dumps(lead) and "SECRETCOOKIE" not in json.dumps(lead)
+    assert "SECRETTOKEN" not in json.dumps(lead)
 
 
 def test_pasted_text_never_calls_apify(client, env, monkeypatch):
