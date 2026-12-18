@@ -9,9 +9,9 @@ from ..store import Db
 from ..schemas import ChatMessageOut, CoachAdvice, CoachIn
 from ..services import pipeline, prompts
 from ..services.analysis import get_profile
-from ..services.llm import LLMError, generate_text
+from ..services.llm import LimitReached, LLMError, generate_text, reserve_ai
 from ..services.website import WebsiteError, read_single_page
-from ..services.settings_store import charge, effective
+from ..services.settings_store import effective
 
 URL_RE = re.compile(r"https?://[^\s<>\")]+", re.I)
 SKIP_HOSTS = ("linkedin.com", "wa.me", "whatsapp.com", "calendly.com")
@@ -75,7 +75,7 @@ def ask(lead_id: int, body: CoachIn, db: Db = Depends(user_db)):
     lead = _lead(db, lead_id)
     cfg = effective(db)
     if not cfg.llm_configured:
-        raise HTTPException(422, "Add an AI key in Settings to use the reply coach.")
+        raise HTTPException(422, "The reply coach is not available: no AI key is set up on this server.")
     text = body.message.strip()
     if len(text) < 2:
         raise HTTPException(422, "Write or paste something first.")
@@ -86,6 +86,10 @@ def ask(lead_id: int, body: CoachIn, db: Db = Depends(user_db)):
         past.pop(0)
     messages = [_turn(m.role, m.kind, m.content) for m in past]
     messages.append(_turn("user", body.kind, text, linked_pages(text)))
+    try:
+        reserve_ai(db, cfg)
+    except LimitReached as e:
+        raise HTTPException(429, str(e)) from e
     reply_text, last = "", None
     for _ in range(2):
         try:
@@ -99,7 +103,6 @@ def ask(lead_id: int, body: CoachIn, db: Db = Depends(user_db)):
     if not reply_text:
         raise HTTPException(502, str(last) if isinstance(last, LLMError) else "The coach could not answer. Try again.")
     advice = parse_reply(reply_text)
-    charge(db, cfg)
 
     db.add_chat(lead, "user", body.kind, text)
     db.add_chat(lead, "assistant", "coach", reply_text, advice.model_dump())
