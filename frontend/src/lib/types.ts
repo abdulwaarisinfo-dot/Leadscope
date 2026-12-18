@@ -163,8 +163,12 @@ export interface Settings {
   closeout_days: number;
   auth_required: boolean;
   demo_mode: boolean;
-  credits_left: number | null;
   uses_server_key: boolean;
+  // Today's use of what the server pays for. A limit of null means no limit (the owner, or an account with its own AI key).
+  linkedin_reads_used: number;
+  linkedin_reads_limit: number | null;
+  ai_actions_used: number;
+  ai_actions_limit: number | null;
 }
 
 export interface ImportResult {
