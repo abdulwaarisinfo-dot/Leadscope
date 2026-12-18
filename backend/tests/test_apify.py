@@ -315,3 +315,53 @@ def test_the_token_and_cookies_are_never_in_any_api_response(client, env, monkey
     add(client, linkedin_url=URL)
     for path in ("/api/settings", "/api/profile", "/api/auth/status", "/api/leads"):
         assert "SECRET" not in client.get(path).text
+
+
+# ---------- the "No cookies" Actor from the Apify console (supreme_coder), flat output, input field "urls" ----------
+
+
+SUPREME = {
+    "firstName": "WARIS", "lastName": "ALI", "headline": "Co-Founder at Flintel | AI Systems Developer", "jobTitle": "Co-Founder", "companyName": "Flintel",
+    "geoLocationName": "Faisalabad, Punjab, Pakistan", "geoCountryName": "Pakistan", "countryCode": "PK", "followerCount": 1359, "connectionsCount": 500,
+    "inputUrl": URL, "publicIdentifier": "sara-khan", "summary": "I build AI systems.",
+    "positions": [{"title": "Co-Founder", "companyName": "Flintel", "timePeriod": {"startDate": {"year": 2024, "month": 3}}}, {"title": "Developer", "companyName": "FlyRank AI"}],
+    "educations": [{"schoolName": "GCUF", "degreeName": "BS", "fieldOfStudy": "Computer Science"}],
+    "skills": ["Python", {"name": "FastAPI"}],
+}
+
+
+def test_input_field_is_configurable_for_actors_that_use_urls(env, monkeypatch):
+    monkeypatch.setattr(env, "apify_actor_id", "supreme_coder/linkedin-profile-scraper")
+    monkeypatch.setattr(env, "apify_input_key", "urls")
+    fake = serve(monkeypatch, FakeApify(items=[SUPREME]))
+    d = apify.fetch_profile(env, URL)
+    assert fake.inputs == [{"urls": [URL]}]
+    assert ("POST", "/v2/acts/supreme_coder~linkedin-profile-scraper/runs") in fake.calls
+    assert (d.full_name, d.job_title, d.company_name, d.location, d.country) == ("WARIS ALI", "Co-Founder", "Flintel", "Faisalabad, Punjab, Pakistan", "Pakistan")
+    assert d.experience == ["Co-Founder, Flintel (2024 to present)", "Developer, FlyRank AI"]
+    assert d.education == ["GCUF, BS, Computer Science"] and d.skills == ["Python", "FastAPI"]
+
+
+def test_raw_actor_id_builds_a_valid_path(env, monkeypatch):
+    monkeypatch.setattr(env, "apify_actor_id", "yZnhB5JewWf9xSmoM")
+    fake = serve(monkeypatch, FakeApify())
+    apify.fetch_profile(env, URL)
+    assert ("POST", "/v2/acts/yZnhB5JewWf9xSmoM/runs") in fake.calls
+
+
+def test_wrong_input_field_gives_a_message_that_names_the_setting(env, monkeypatch):
+    serve(monkeypatch, FakeApify(fail_at="/runs", fail_code=400, fail_json={"error": {"message": "Field input.urls is required"}}))
+    with pytest.raises(apify.ApifyError, match="APIFY_INPUT_KEY"):
+        apify.fetch_profile(env, URL)
+
+
+def test_a_successful_run_with_an_unexpected_shape_is_an_error_not_a_blank_lead(env, monkeypatch):
+    serve(monkeypatch, FakeApify(items=[{"foo": "bar", "count": 3}]))
+    with pytest.raises(apify.ApifyError, match="no readable details"):
+        apify.fetch_profile(env, URL)
+
+
+def test_status_line_names_the_actor_when_the_read_worked(client, env, monkeypatch):
+    serve(monkeypatch, FakeApify())
+    lead = add(client, linkedin_url=URL)
+    assert any(a["kind"] == "profile_fetched" and a["note"] == "Profile read from LinkedIn via Apify (curious_coder/linkedin-profile-scraper)" for a in lead["activities"])
