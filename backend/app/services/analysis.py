@@ -444,7 +444,6 @@ def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggest
                 if data is not None:
                     linkedin_text = data.to_text().split("\n", 1)[1]  # drop the lead-specific first line
                     read.append("LinkedIn profile")
-                    notes.append("Your LinkedIn profile was read.")
             else:
                 reason = "APIFY_API_TOKEN is not set on the server."
             if not linkedin_text and cfg.apollo_api_key:
@@ -456,7 +455,6 @@ def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggest
                 if person:
                     linkedin_text = "\n".join(x for x in (person.name, person.title, person.headline, person.company, person.company_about, person.industry, person.location) if x)
                     read.append("LinkedIn profile")
-                    notes.append("Your LinkedIn profile was read through Apollo.")
             if not linkedin_text:
                 notes.append(f"Your LinkedIn link was not read: {reason.rstrip('.')}. Paste your About section into the box instead.")
 
