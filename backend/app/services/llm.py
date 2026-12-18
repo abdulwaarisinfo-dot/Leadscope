@@ -5,11 +5,29 @@ import re
 
 import httpx
 
+from ..store import Db
 from .settings_store import EffectiveConfig
 
 
 class LLMError(Exception):
     pass
+
+
+LIMIT_MESSAGE = "Daily limit reached. Try again tomorrow."
+
+
+class LimitReached(LLMError):
+    """The account used up today's allowance of something the server pays for."""
+
+
+def reserve_ai(db: Db, cfg: EffectiveConfig) -> None:
+    """Take one of today's AI actions before calling the AI, when the server's key pays (not for the owner or an account's own
+    key). Atomic, so parallel calls cannot overshoot. Not handed back when the call fails: the provider may have billed it.
+    Raises LimitReached at the limit."""
+    if not cfg.uses_server_key or cfg.ai_actions_limit is None:
+        return
+    if not db.usage_reserve("ai_actions", cfg.ai_actions_limit):
+        raise LimitReached(LIMIT_MESSAGE)
 
 
 def _extract_json(text: str) -> dict:
