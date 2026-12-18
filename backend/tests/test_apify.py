@@ -91,7 +91,7 @@ def test_invalid_profile_urls(raw, env, monkeypatch):
 def test_success_sends_only_the_link_and_normalizes(env, monkeypatch):
     fake = serve(monkeypatch, FakeApify())
     d = apify.fetch_profile(env, URL)
-    assert fake.inputs == [{"urls": [URL], "proxy": {"useApifyProxy": True}}]
+    assert fake.inputs == [{"profileUrls": [URL]}]
     assert "cookie" not in json.dumps(fake.inputs).lower() and "userAgent" not in fake.inputs[0]
     assert ("POST", "/v2/acts/curious_coder~linkedin-profile-scraper/runs") in fake.calls
     assert fake.headers[0]["authorization"] == "Bearer apify_api_SECRETTOKEN"
@@ -103,6 +103,50 @@ def test_success_sends_only_the_link_and_normalizes(env, monkeypatch):
     assert d.raw["firstName"] == "Sara"
     text = d.to_text()
     assert "Sara Khan, Head of Operations at Brightline Dental" in text and "Skills: Operations; Hiring" in text and "sara.jpg" not in text
+
+
+ATOMUS = {
+    "status": "success", "input_url": URL + "/",
+    "profile": {
+        "identifier": "sara-khan", "first_name": "Sara", "last_name": "Khan", "full_name": "Sara Khan", "title": "Head of Operations",
+        "headline": "Head of Operations at Brightline Dental", "summary": "Four clinics, too many missed calls.", "picture_url": "https://img.example/s.jpg",
+        "location": {"short": "Lahore, Punjab", "country": "Pakistan", "city": "Lahore"}, "skills": ["Operations", "Hiring"],
+        "educations": [{"school": {"name": "LUMS"}, "degree_name": "MBA", "field_of_study": "Management", "date": {"start": "2012", "end": "2014"}}],
+        "position_groups": [{"company": {"name": "Brightline Dental"}, "date": {"start": "2021"}, "profile_positions": [{"title": "Head of Operations"}]}],
+        "company": {"name": "Brightline Dental", "domain": "brightline.example", "website": "https://brightline.example", "staff": {"total": 120}},
+        "certifications": [], "volunteer_experiences": [],
+    },
+}
+
+
+def test_default_actor_shape_is_mapped(env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify(items=[ATOMUS]))
+    d = apify.fetch_profile(env, URL)
+    assert (d.full_name, d.job_title, d.company_name, d.location, d.country) == ("Sara Khan", "Head of Operations", "Brightline Dental", "Lahore, Punjab", "Pakistan")
+    assert d.about.startswith("Four clinics") and d.public_identifier == "sara-khan" and d.profile_picture_url.endswith("s.jpg")
+    assert d.experience == ["Head of Operations, Brightline Dental (2021 to present)"] and d.education == ["LUMS, MBA, Management"]
+    assert d.company_website == "https://brightline.example" and d.skills == ["Operations", "Hiring"]
+    assert fake.inputs == [{"profileUrls": [URL]}]
+
+
+def test_the_shipped_default_actor_and_env_example_need_only_the_token():
+    from app.config import Settings
+
+    assert Settings.model_fields["apify_actor_id"].default == "atomus/linkedin-profile-scraper"
+    text = open(__file__.replace("backend/tests/test_apify.py", ".env.example")).read()
+    assert "APIFY_ACTOR_ID=atomus/linkedin-profile-scraper" in text and "APIFY_LINKEDIN_COOKIES" not in text and "APIFY_USER_AGENT" not in text
+
+
+@pytest.mark.parametrize("row,text", [
+    ({"status": "not_found", "url": URL, "reason": "x"}, "private, deleted"),
+    ({"status": "error", "error_kind": "free_tier_limit"}, "free monthly limit"),
+    ({"status": "error", "error_kind": "temporarily_unavailable"}, "temporarily unavailable"),
+    ({"status": "error", "error_kind": "user_error"}, "could not read that profile"),
+])
+def test_row_statuses_become_clear_errors(env, monkeypatch, row, text):
+    serve(monkeypatch, FakeApify(items=[row]))
+    with pytest.raises(apify.ApifyError, match=text):
+        apify.fetch_profile(env, URL)
 
 
 def test_missing_optional_fields_stay_empty_and_nothing_is_invented(env, monkeypatch):
