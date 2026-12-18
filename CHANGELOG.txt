@@ -1,3 +1,6 @@
+0.9.2
+- When Apify rejects a run as invalid input (HTTP 400), the message now includes Apify's own reason ("Apify said: ..."), which names the input field it did not accept. Only Apify's input-validation reason is shown; other error text is never echoed, and anything that looks like a token is hidden. This is to find out exactly why a link is rejected. No other behaviour changes.
+
 0.9.1
 - Onboarding now reads the LinkedIn link through Apify, the same way adding a lead does (same code, same per-account cache, same LINKEDIN_READS_PER_DAY limit, owner unlimited). The profile's name, headline, role, company, location, About, experience, education and skills go into the business prompt, and "LinkedIn profile" is listed under what was read. Nothing is added that Apify did not return.
 - Apollo is the second option when Apify is not set up, fails, or finds nothing. A failed or empty read is not counted. At the limit the note says "Daily limit reached. Try again tomorrow." and the website and pasted text are still used.
