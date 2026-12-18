@@ -332,7 +332,7 @@ def test_input_field_is_configurable_for_actors_that_use_urls(env, monkeypatch):
     monkeypatch.setattr(env, "apify_input_key", "urls")
     fake = serve(monkeypatch, FakeApify(items=[SUPREME]))
     d = apify.fetch_profile(env, URL)
-    assert fake.inputs == [{"urls": [URL]}]
+    assert fake.inputs == [{"urls": [{"url": URL}]}]  # request objects: plain strings are rejected by this Actor as invalid URLs
     assert ("POST", "/v2/acts/supreme_coder~linkedin-profile-scraper/runs") in fake.calls
     assert (d.full_name, d.job_title, d.company_name, d.location, d.country) == ("WARIS ALI", "Co-Founder", "Flintel", "Faisalabad, Punjab, Pakistan", "Pakistan")
     assert d.experience == ["Co-Founder, Flintel (2024 to present)", "Developer, FlyRank AI"]
