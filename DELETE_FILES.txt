@@ -1,7 +1,1 @@
 Nothing to delete in this version.
-
-Optional leftovers from earlier versions (not used by the app, safe to delete if they are still in your repo):
-backend/app/db.py
-backend/app/migrate.py
-frontend/src/app/onboarding/PilliPicker.tsx
-leadscope/   (a nested folder inside the repo root)
