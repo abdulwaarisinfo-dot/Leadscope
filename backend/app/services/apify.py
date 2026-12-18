@@ -1,9 +1,10 @@
 """Apify LinkedIn profile extraction: a LinkedIn profile URL in, normalized profile data out.
 
-Runs the Apify Actor named in APIFY_ACTOR_ID (default curious_coder/linkedin-profile-scraper) through Apify's HTTP API.
-The Actor's inputs are cookie, urls, userAgent, proxy (required) plus optional fields we leave at their defaults. The cookie,
-user agent and proxy come from the server's environment only. They are never stored in the database, never sent to the browser
-and never put in an error message.
+Runs the Apify Actor named in APIFY_ACTOR_ID through Apify's HTTP API with only the profile link as input. The default
+Actor (curious_coder/linkedin-profile-scraper) documents a required LinkedIn cookie, which this app never supplies, so with it
+Apify rejects the run and the user gets a clear explanation. Point APIFY_ACTOR_ID at an Actor that works from a link alone
+(its input must accept "urls") to use this feature. The token comes from the server's environment only and is never stored,
+sent to the browser or put in an error message.
 """
 
 import json
@@ -105,30 +106,10 @@ def _actor_path(env: Settings) -> str:
     return actor.replace("/", "~")
 
 
-def _cookies(env: Settings) -> list:
-    raw = (env.apify_linkedin_cookies or "").strip()
-    if not raw:
-        raise ApifyError(
-            "LinkedIn reading is not fully set up on this server. The owner must add APIFY_LINKEDIN_COOKIES "
-            "(the Actor needs a logged-in LinkedIn session). Paste the profile text instead."
-        )
-    try:
-        cookies = json.loads(raw)
-    except ValueError:
-        cookies = None
-    if not isinstance(cookies, list) or not cookies:
-        raise ApifyError("APIFY_LINKEDIN_COOKIES is not a JSON list of cookies, so LinkedIn could not be read. Paste the profile text instead.")
-    return cookies
-
-
 def _build_input(env: Settings, url: str) -> dict:
-    ua = (env.apify_user_agent or "").strip()
-    if not ua:
-        raise ApifyError("LinkedIn reading is not fully set up on this server. The owner must add APIFY_USER_AGENT. Paste the profile text instead.")
-    proxy: dict[str, Any] = {"useApifyProxy": True}
-    if (env.apify_proxy_country or "").strip():
-        proxy["apifyProxyCountry"] = env.apify_proxy_country.strip().upper()
-    return {"cookie": _cookies(env), "urls": [url], "userAgent": ua, "proxy": proxy}
+    """Only the profile link, plus the proxy setting this Actor's schema marks required. No cookies, no session
+    credentials, no user agent: this app never sends LinkedIn login material."""
+    return {"urls": [url], "proxy": {"useApifyProxy": True}}
 
 
 # ---------- HTTP ----------
@@ -158,7 +139,17 @@ def _check(resp: httpx.Response) -> None:
     if code == 429:
         raise ApifyError("Apify rate limit reached. Try again in a few minutes.")
     if code == 400:
-        raise ApifyError("Apify rejected the request for this profile. Paste the profile text instead.")
+        detail = ""
+        try:
+            detail = json.dumps(resp.json()).lower()
+        except ValueError:
+            pass
+        if "cookie" in detail:
+            raise ApifyError(
+                "This Apify Actor needs a logged-in LinkedIn session (cookies), which this app does not provide. "
+                "Set APIFY_ACTOR_ID to an Actor that works from a profile link alone, or paste the profile text instead."
+            )
+        raise ApifyError("Apify rejected the request for this profile. Check APIFY_ACTOR_ID, or paste the profile text instead.")
     raise ApifyError(f"Apify returned an error ({code}). Try again later.")
 
 
