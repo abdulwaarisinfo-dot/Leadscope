@@ -142,7 +142,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
             This lead has not been analyzed yet.
           </Banner>
         )}
-        {a?.demo && <Banner tone="warn">Demo analysis. Add an AI key in Settings for real, researched results.</Banner>}
+        {a?.demo && <Banner tone="warn">Demo analysis, not a real one. Analyze this lead again once the AI is on for real, researched results.</Banner>}
 
         {a && (lead.next_action || closed) && (
           <section aria-label="Next step" className="rounded-2xl border border-line2 bg-sunken/60 p-4">
