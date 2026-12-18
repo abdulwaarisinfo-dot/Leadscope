@@ -114,6 +114,30 @@ def enrich_lead(db: Db, lead: Lead, cfg: EffectiveConfig) -> ApolloResult | None
     return result
 
 
+def _read_linkedin(db: Db, url: str) -> tuple["apify.ProfileData | None", str, bool]:
+    """Read one LinkedIn profile for the signed-in account (db.uid). Returns (data, reason, reused). Used by lead analysis and
+    by onboarding. A profile this account already read is reused. Accounts other than the owner get LINKEDIN_READS_PER_DAY
+    reads a day; a read that fails or finds nothing is handed back. Assumes the Apify token is set."""
+    env = get_settings()
+    cached = db.profile_cache_get(url)
+    if cached:
+        return apify.ProfileData(**cached), "", True
+    owner = db.get_user(db.require_uid())
+    reserved = False
+    if not (owner and owner.is_admin):
+        if not db.usage_reserve("linkedin_reads", max(0, env.linkedin_reads_per_day)):
+            return None, LIMIT_MESSAGE, False
+        reserved = True
+    try:
+        data = apify.fetch_profile(env, url)
+    except apify.ApifyError as e:
+        if reserved:
+            db.usage_refund("linkedin_reads")
+        return None, str(e), False
+    db.profile_cache_put(url, data.as_document())
+    return data, "", False
+
+
 def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
     """Read a pasted LinkedIn link through Apify when nothing else was given. Returns a message to show on the lead when it
     could not or did not run, or "" when it worked or did not apply. Any account can use it (the server's Apify token pays), up
@@ -129,29 +153,16 @@ def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
         msg = "LinkedIn reading did not run: APIFY_API_TOKEN is not set on the server."
         db.log(lead, "profile_fetch_skipped", msg)
         return msg
-    url = lead.linkedin_url
-    cached = db.profile_cache_get(url)
-    if cached:
-        data = apify.ProfileData(**cached)
-        how = "Profile read from LinkedIn earlier (reused, no new read)"
-    else:
-        owner = db.get_user(lead.user_id)
-        reserved = False
-        if not (owner and owner.is_admin):
-            if not db.usage_reserve("linkedin_reads", max(0, env.linkedin_reads_per_day)):
-                msg = f"{LIMIT_MESSAGE} (LinkedIn profile reading did not run.)"
-                db.log(lead, "profile_fetch_skipped", msg)
-                return msg
-            reserved = True
-        try:
-            data = apify.fetch_profile(env, url)
-        except apify.ApifyError as e:
-            if reserved:
-                db.usage_refund("linkedin_reads")  # a failed or not-found read is not charged
-            db.log(lead, "profile_fetch_failed", str(e))
-            return str(e)
-        db.profile_cache_put(url, data.as_document())
-        how = f"Profile read from LinkedIn via Apify ({env.apify_actor_id})"
+    data, why, reused = _read_linkedin(db, lead.linkedin_url)
+    if data is None:
+        if why.startswith(LIMIT_MESSAGE):
+            msg = f"{LIMIT_MESSAGE} (LinkedIn profile reading did not run.)"
+            db.log(lead, "profile_fetch_skipped", msg)
+        else:
+            msg = why
+            db.log(lead, "profile_fetch_failed", why)
+        return msg
+    how = "Profile read from LinkedIn earlier (reused, no new read)" if reused else f"Profile read from LinkedIn via Apify ({env.apify_actor_id})"
     lead.profile_data = data.as_document()
     lead.full_name = lead.full_name or data.full_name
     lead.job_title = lead.job_title or data.job_title
@@ -421,19 +432,28 @@ def analyze_business(db: Db, body: ProfileAnalyzeIn) -> tuple[ProfileIn, Suggest
     if body.linkedin_url.strip():
         if "linkedin.com/in/" not in linkedin:
             notes.append("That does not look like a LinkedIn profile link, so it was skipped.")
-        elif cfg.apollo_api_key:
-            try:
-                person = match_person(cfg.apollo_api_key, linkedin_url=linkedin)
-            except ApolloError as e:
-                person = None
-                notes.append(f"LinkedIn lookup failed ({e}).")
-            if person:
-                linkedin_text = "\n".join(x for x in (person.name, person.title, person.headline, person.company, person.company_about, person.industry, person.location) if x)
-                read.append("LinkedIn profile")
-            elif not any("failed" in n for n in notes):
-                notes.append("Apollo found nothing for that LinkedIn profile. Paste your About section into the box instead.")
         else:
-            notes.append("LinkedIn does not allow tools to read profiles. Paste your About section into the box instead, or add an Apollo key in Settings.")
+            reason = ""
+            if apify.configured(get_settings()):
+                data, reason, _ = _read_linkedin(db, apify.valid_profile_url(linkedin) or linkedin)
+                if data is not None:
+                    linkedin_text = data.to_text().split("\n", 1)[1]  # drop the lead-specific first line
+                    read.append("LinkedIn profile")
+                    notes.append("Your LinkedIn profile was read.")
+            else:
+                reason = "APIFY_API_TOKEN is not set on the server."
+            if not linkedin_text and cfg.apollo_api_key:
+                try:
+                    person = match_person(cfg.apollo_api_key, linkedin_url=linkedin)
+                except ApolloError as e:
+                    person = None
+                    notes.append(f"LinkedIn lookup failed ({e}).")
+                if person:
+                    linkedin_text = "\n".join(x for x in (person.name, person.title, person.headline, person.company, person.company_about, person.industry, person.location) if x)
+                    read.append("LinkedIn profile")
+                    notes.append("Your LinkedIn profile was read through Apollo.")
+            if not linkedin_text:
+                notes.append(f"Your LinkedIn link was not read: {reason.rstrip('.')}. Paste your About section into the box instead.")
 
     if description:
         read.append("What you pasted")
