@@ -38,7 +38,7 @@ def test_success_reads_the_profile_into_the_prompt(client, env, monkeypatch):
     r, seen = run(other, monkeypatch)
     d = r.json()
     assert r.status_code == 200 and "LinkedIn profile" in d["read"] and len(fake.inputs) == 1
-    assert any("was read" in n for n in d["notes"])
+    assert not any("was read" in n for n in d["notes"])  # the check-mark line says it; no warning-style repeat
     assert "Head of Operations" in seen["user"] and "four-clinic dental group" in seen["user"] and "LUMS" in seen["user"]
     assert "no profile text was pasted" not in seen["user"]
     assert reads(other) == 1
