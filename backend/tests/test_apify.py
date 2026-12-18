@@ -277,14 +277,29 @@ def test_a_failed_read_does_not_block_the_existing_name_and_company_path(client,
     assert lead["analysis_status"] == "done"
 
 
-def test_off_by_default_and_other_accounts_never_use_the_owner_secrets(client, env, monkeypatch):
+def test_skips_say_why_on_the_lead(client, env, monkeypatch):
     fake = serve(monkeypatch, FakeApify())
     other = make_client("someone@example.com")
     lead = add(other, linkedin_url=URL)
     assert fake.calls == [] and lead["analysis_status"] == "done"
+    assert any(a["kind"] == "profile_fetch_skipped" and "only the owner account" in a["note"] for a in lead["activities"])
+    assert any("only the owner account" in g for g in lead["analysis"]["data_gaps"])
     monkeypatch.setattr(env, "apify_api_token", "")
     lead = add(client, linkedin_url="https://www.linkedin.com/in/other-person")
     assert fake.calls == [] and lead["analysis_status"] == "done"
+    assert any(a["kind"] == "profile_fetch_skipped" and "APIFY_API_TOKEN is not set" in a["note"] for a in lead["activities"])
+    assert any("APIFY_API_TOKEN is not set" in g for g in lead["analysis"]["data_gaps"])
+
+
+def test_flat_dashboard_shape_from_the_no_cookie_actor_is_mapped(env, monkeypatch):
+    item = {"firstName": "WARIS", "lastName": "ALI", "headline": "Co-Founder at Flintel | AI Systems Developer", "jobTitle": "Co-Founder", "companyName": "Flintel",
+            "geoLocationName": "Faisalabad, Punjab, Pakistan", "geoCountryName": "Pakistan", "countryCode": "PK", "followerCount": 1359, "inputUrl": URL,
+            "publicIdentifier": "sara-khan", "summary": "I build AI systems.", "companyLinkedinUrl": "https://www.linkedin.com/company/flintel", "pictureUrl": "https://img.example/w.jpg",
+            "positions": [{"title": "Co-Founder", "companyName": "Flintel"}], "educations": [], "skills": []}
+    fake = serve(monkeypatch, FakeApify(items=[item]))
+    d = apify.fetch_profile(env, URL)
+    assert (d.full_name, d.job_title, d.company_name, d.location, d.country) == ("WARIS ALI", "Co-Founder", "Flintel", "Faisalabad, Punjab, Pakistan", "Pakistan")
+    assert d.about == "I build AI systems." and d.company_linkedin_url.endswith("/company/flintel") and fake.inputs == [{"profileUrls": [URL]}]
 
 
 def test_csv_import_is_unchanged(client, env, monkeypatch):
