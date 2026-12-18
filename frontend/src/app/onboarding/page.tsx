@@ -211,7 +211,7 @@ export default function OnboardingPage() {
         {step.key === "customers" && <CustomersStep p={p} setIcp={setIcp} sug={sug} hot={hot} />}
         {step.key === "voice" && <VoiceStep p={p} set={set} />}
         {step.key === "playbook" && <PlaybookStep p={p} set={set} />}
-        {step.key === "ai" && <AiStep configured={!!settings?.llm_configured} usingServerKey={!!settings?.uses_server_key} creditsLeft={settings?.credits_left ?? null} provider={settings?.llm_provider ?? ""} />}
+        {step.key === "ai" && <AiStep configured={!!settings?.llm_configured} provider={settings?.llm_provider ?? ""} />}
       </main>
 
       {step.key !== "sources" && (
@@ -523,7 +523,7 @@ function PlaybookStep({ p, set }: { p: Profile; set: SetFn }) {
 
 // ---------- 6. AI ----------
 
-function AiStep({ configured, usingServerKey, creditsLeft, provider }: { configured: boolean; usingServerKey: boolean; creditsLeft: number | null; provider: string }) {
+function AiStep({ configured, provider }: { configured: boolean; provider: string }) {
   const toast = useToast();
   const [prov, setProv] = useState<"openai" | "anthropic">("openai");
   const [key, setKey] = useState("");
@@ -554,13 +554,13 @@ function AiStep({ configured, usingServerKey, creditsLeft, provider }: { configu
 
   return (
     <div>
-      <Heading title="Turn on the AI" sub="The AI reads each lead, scores it and writes the messages. Without it the tool runs in a demo mode that only shows the layout." />
+      <Heading title={configured ? "The AI is ready" : "Turn on the AI"} sub={configured ? "The AI reads each lead, scores it and writes the messages. You can use your own key instead if you like." : "The AI reads each lead, scores it and writes the messages. Without it the tool runs in a demo mode that only shows the layout."} />
       {configured ? (
         <div className="mb-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
           <Check className="mt-0.5 h-5 w-5 text-good" aria-hidden />
           <div>
             <p className="font-medium text-ink">AI is on{provider ? ` (${provider})` : ""}.</p>
-            <p className="mt-0.5 text-sm text-ink2">{usingServerKey && creditsLeft !== null ? `You have ${creditsLeft} free AI actions. Add your own key below to keep going after that.` : "You are ready to add your first lead."}</p>
+            <p className="mt-0.5 text-sm text-ink2">You are ready to add your first lead. You do not need a key of your own.</p>
           </div>
         </div>
       ) : (
@@ -576,7 +576,7 @@ function AiStep({ configured, usingServerKey, creditsLeft, provider }: { configu
         <Field label={`${prov === "openai" ? "OpenAI" : "Anthropic"} API key`} hint="Stored encrypted. Used only for your own account. A stronger model gives noticeably better scores and replies.">
           <Input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder={prov === "openai" ? "sk-…" : "sk-ant-…"} />
         </Field>
-        <Field label="Apollo API key (optional)" hint="Lets you add a lead from just a LinkedIn link and finds work emails.">
+        <Field label="Apollo API key (optional)" hint="Optional. Finds work emails for your leads.">
           <Input type="password" autoComplete="off" value={apollo} onChange={(e) => setApollo(e.target.value)} />
         </Field>
         {error && <Banner tone="error">{error}</Banner>}
