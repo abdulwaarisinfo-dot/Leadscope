@@ -337,8 +337,12 @@ class SettingsOut(BaseModel):
     closeout_days: int = 7
     auth_required: bool = True
     demo_mode: bool = True
-    credits_left: int | None = None
     uses_server_key: bool = False
+    # Today's use of what the server pays for. A limit of None means no limit (the owner, or the account's own AI key).
+    linkedin_reads_used: int = 0
+    linkedin_reads_limit: int | None = None
+    ai_actions_used: int = 0
+    ai_actions_limit: int | None = None
 
 
 class SettingsIn(BaseModel):
