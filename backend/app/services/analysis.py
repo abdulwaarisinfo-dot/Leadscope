@@ -115,17 +115,23 @@ def enrich_lead(db: Db, lead: Lead, cfg: EffectiveConfig) -> ApolloResult | None
 
 
 def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
-    """Read a pasted LinkedIn link through Apify when nothing else was given. Returns an error message, or "" when it
-    did not apply or worked. Only the owner account (the server's Apify secrets are the owner's) and only single adds:
-    pasted text, CSV imports and everything else behave exactly as before."""
+    """Read a pasted LinkedIn link through Apify when nothing else was given. Returns a message to show on the lead when it
+    could not or did not run, or "" when it worked or did not apply. Only the owner account (the server's Apify token is the
+    owner's) and only single adds: pasted text, CSV imports and everything else behave exactly as before."""
     env = get_settings()
-    if not (apify.configured(env) and lead.source == "paste" and lead.linkedin_url and lead.profile_data is None):
+    if not (lead.source == "paste" and lead.linkedin_url and lead.profile_data is None):
         return ""
     if len((lead.profile_text or "").strip()) >= 40:
         return ""
+    if not apify.configured(env):
+        msg = "LinkedIn reading did not run: APIFY_API_TOKEN is not set on the server."
+        db.log(lead, "profile_fetch_skipped", msg)
+        return msg
     owner = db.get_user(lead.user_id)
     if not (owner and owner.is_admin):
-        return ""
+        msg = "LinkedIn reading did not run: only the owner account (the first account created on this server) can use it."
+        db.log(lead, "profile_fetch_skipped", msg)
+        return msg
     try:
         data = apify.fetch_profile(env, lead.linkedin_url)
     except apify.ApifyError as e:
