@@ -320,6 +320,25 @@ def _reshape(item: dict) -> dict:
     return item
 
 
+def _safe(v: Any, depth: int = 0) -> Any:
+    """Make Actor output safe to store in MongoDB: text keys without dots or a leading $, no integers beyond 8 bytes, no odd types."""
+    if depth > 8:
+        return None
+    if isinstance(v, dict):
+        out = {}
+        for k, x in v.items():
+            key = str(k).replace(".", "_")
+            out[("_" + key) if key.startswith("$") else key] = _safe(x, depth + 1)
+        return out
+    if isinstance(v, (list, tuple)):
+        return [_safe(x, depth + 1) for x in v][:200]
+    if isinstance(v, bool) or v is None or isinstance(v, (float, str)):
+        return v
+    if isinstance(v, int):
+        return v if abs(v) < 2**53 else str(v)
+    return str(v)
+
+
 def normalize(item: dict, url: str = "") -> ProfileData:
     item = _reshape(item)
     positions = _first(item, "experience", "experiences", "positions", "position", "positionHistory", "workExperience")
@@ -368,7 +387,7 @@ def normalize(item: dict, url: str = "") -> ProfileData:
         m = PROFILE_URL_RE.match(data.profile_url)
         data.public_identifier = m.group(2) if m else ""
     if len(json.dumps(item, default=str)) <= MAX_RAW_BYTES:
-        data.raw = item
+        data.raw = _safe(item)
     # A reply with nothing useful (for example an error item) must not become a blank lead.
     if not (data.full_name or data.headline or data.job_title or data.company_name or data.about):
         msg = _s(_first(item, "error", "message", "errorMessage"))
