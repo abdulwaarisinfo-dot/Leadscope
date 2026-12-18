@@ -1,3 +1,9 @@
+0.8.4
+- New setting APIFY_INPUT_KEY (default profileUrls). The Actor "LinkedIn Profile Scraper No cookies" by supreme_coder takes its profile links in "urls", not "profileUrls", so it needs APIFY_INPUT_KEY=urls. Without it Apify rejects the run, and the lead says to check APIFY_ACTOR_ID and APIFY_INPUT_KEY.
+- The status line on the lead now reads "Profile read from LinkedIn via Apify (<actor>)" when LinkedIn reading worked (skips and failures already show their reason).
+- Fixed: education entries that already use schoolName (the flat output) were blanked by the nested-shape reader. Experience dates in a timePeriod object are now read too.
+- New mocked tests for the supreme_coder shape, a raw Actor ID, the wrong-input-field message and an unexpected output shape.
+
 0.8.3
 - When LinkedIn reading is skipped for a link-only lead, the lead now says why (Activity entry and the "What we could not find" list): APIFY_API_TOKEN is not set on the server, or the account is not the owner account (the first account created on this server). Nothing else changes.
 - Tested that the flat output of the "No cookie" Actor (firstName, jobTitle, companyName, geoLocationName, positions and so on) is mapped.
