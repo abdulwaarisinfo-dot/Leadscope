@@ -581,7 +581,12 @@ def test_playbook_notes_reach_both_prompts(client, monkeypatch):
 
 def test_peer_is_capped_and_marked(client, monkeypatch):
     _icp_profile(client)
+    # A peer verdict with no proof in the prospect's own words is dropped: they are treated as a buyer.
     monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: {**GOOD, "scorecard": SCORECARD, "prospect_type": "peer"})
+    d0 = client.get(f"/api/leads/{add_lead(client, linkedin_url='https://linkedin.com/in/nope')['id']}").json()
+    assert d0["analysis"]["prospect_type"] == "buyer" and d0["analysis"]["fit_score"] == 89
+    peer = {**GOOD, "scorecard": SCORECARD, "prospect_type": "peer", "peer_evidence": "Running a 4-clinic dental group"}
+    monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: peer)
     lead = add_lead(client)
     d = client.get(f"/api/leads/{lead['id']}").json()
     assert d["analysis"]["fit_score"] == 30 and d["analysis"]["prospect_type"] == "peer"
