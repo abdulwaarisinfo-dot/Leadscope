@@ -38,7 +38,7 @@ def _matches(hit: str, disqualifiers: list[str]) -> bool:
     return bool(h) and any(h in d.lower() or d.lower() in h for d in disqualifiers if d.strip())
 
 
-def compute(scorecard: list[dict], icp: dict | None, disqualifier_hit: str = "", prospect_type: str = "", peer_evidence: str = "") -> dict | None:
+def compute(scorecard: list[dict], icp: dict | None, disqualifier_hit: str = "", prospect_type: str = "", peer_evidence: str = "", disqualifier_evidence: str = "") -> dict | None:
     """Returns score, label, confidence, notes and the graded rows, or None if the model gave no scorecard."""
     graded = {c["key"]: c for c in scorecard if c.get("key") in WEIGHTS}
     if not graded:
@@ -63,6 +63,8 @@ def compute(scorecard: list[dict], icp: dict | None, disqualifier_hit: str = "",
     if _matches(disqualifier_hit, (icp or {}).get("disqualifiers", [])):
         score = min(score, 25)
         notes.append(f"Matches a poor-fit sign you listed: {disqualifier_hit.strip()}.")
+        if disqualifier_evidence:
+            notes.append(f'Their words: "{disqualifier_evidence.strip()}"')
 
     if prospect_type == "peer":
         score = min(score, 30)
