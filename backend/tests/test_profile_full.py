@@ -132,3 +132,52 @@ def test_an_older_lead_without_raw_keeps_the_short_display():
 def test_a_pasted_lead_has_no_profile_data_and_no_full(client):
     lead = client.post("/api/leads", json={"profile_text": "Dana Reyes\nFounder at Acme Dental\nManchester, UK"}).json()
     assert lead["profile_data"] is None
+
+
+# ---- Title and company: the role the headline names beats a newer side role ------------------------------------------------
+# Built from what the Bruce K Lee screenshots show (a part-time board seat is the newest entry; his headline names Keebeck).
+# Mocked: his real Actor row was not available.
+
+def _role(title, company, start_year, end_year=None):
+    return {"title": title, "company": {"name": company}, "timePeriod": {"startDate": {"year": start_year}, "endDate": {"year": end_year} if end_year else None}}
+
+
+BRUCE = {
+    "firstName": "Bruce", "lastName": "Lee", "headline": "Founder and CEO, Keebeck Wealth Management",
+    "jobTitle": "Board Advisor", "companyName": "House of Vanderbilt", "geoLocationName": "Chicago, Illinois, United States",
+    "positions": [_role("Board Advisor", "House of Vanderbilt", 2026), _role("Founder and CEO, Wealth Advisor", "Keebeck Wealth Management", 2018),
+                  _role("Investment Committee Member", "Cognitive Capital Partners", 2019)],
+}
+
+
+def test_headline_company_beats_a_newer_side_role():
+    d = apify.normalize(copy.deepcopy(BRUCE), "https://www.linkedin.com/in/bruce")
+    assert d.job_title == "Founder and CEO, Wealth Advisor" and d.company_name == "Keebeck Wealth Management"
+    assert "Founder and CEO, Wealth Advisor at Keebeck Wealth Management" in d.to_text()
+    assert d.full["positions"][0]["company"] == "House of Vanderbilt"  # the display copy still lists every role as returned
+
+
+def test_no_headline_match_keeps_the_actors_own_choice():
+    r = copy.deepcopy(BRUCE)
+    r["headline"] = "Helping families keep what they earn"
+    d = apify.normalize(r, "https://www.linkedin.com/in/bruce")
+    assert (d.job_title, d.company_name) == ("Board Advisor", "House of Vanderbilt")
+
+
+def test_company_already_in_the_headline_is_left_alone():
+    r = copy.deepcopy(BRUCE)
+    r["headline"] = "Board Advisor at House of Vanderbilt | Founder of Keebeck Wealth Management"
+    d = apify.normalize(r, "https://www.linkedin.com/in/bruce")
+    assert (d.job_title, d.company_name) == ("Board Advisor", "House of Vanderbilt")
+
+
+def test_a_role_that_has_ended_is_not_chosen_from_the_headline():
+    r = copy.deepcopy(BRUCE)
+    r["positions"][1] = _role("Founder and CEO, Wealth Advisor", "Keebeck Wealth Management", 2018, 2022)
+    d = apify.normalize(r, "https://www.linkedin.com/in/bruce")
+    assert (d.job_title, d.company_name) == ("Board Advisor", "House of Vanderbilt")
+
+
+def test_the_sample_profile_is_unaffected():
+    d = apify.normalize(row(), URL)
+    assert (d.job_title, d.company_name) == ("Founder", "HRM Solutions Dubai")
