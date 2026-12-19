@@ -165,16 +165,10 @@ def _check(resp: httpx.Response) -> None:
     raise ApifyError(f"Apify returned an error ({code}). Try again later.")
 
 
-def fetch_profile(env: Settings, linkedin_url: str) -> ProfileData:
-    """Run the Actor for one profile and return what it found. Raises ApifyError with a user-safe message."""
-    url = valid_profile_url(linkedin_url)
-    if not url:
-        raise ApifyError("That does not look like a LinkedIn profile link (linkedin.com/in/name).")
-    if not configured(env):
-        raise ApifyError("LinkedIn reading is not turned on. The owner must set APIFY_API_TOKEN.")
-    payload = _build_input(env, url)
+def _run_once(env: Settings, link: str) -> tuple[str, str, list]:
+    """One Actor run for one link. Returns (run id, final status, dataset items). Raises ApifyError for anything but an empty or odd result."""
+    payload = _build_input(env, link)
     limit = max(30, int(env.apify_timeout_seconds))
-
     try:
         with _client(env) as c:
             resp = c.post(f"/acts/{_actor_path(env)}/runs", params={"timeout": limit}, json=payload)
@@ -198,24 +192,63 @@ def fetch_profile(env: Settings, linkedin_url: str) -> ProfileData:
                 _check(r)
                 run = (r.json() or {}).get("data") or {}
                 status = run.get("status", status)
-                dataset_id = run.get("defaultDatasetId") or dataset_id
+                dataset_id = run.get("defaultDatasetId") or dataset_id  # always this run's own dataset
 
             if status == "TIMED-OUT":
                 raise ApifyError("LinkedIn reading took too long. Try again, or paste the profile text.")
             if status != "SUCCEEDED":
-                raise ApifyError("LinkedIn reading failed. The profile may be private, or the LinkedIn session may have expired. Paste the profile text instead.")
+                raise ApifyError(f"LinkedIn reading failed (Apify run {run_id} ended as {status}). The profile may be private. Paste the profile text instead.")
 
-            r = c.get(f"/datasets/{dataset_id}/items", params={"clean": "true", "limit": 1, "format": "json"})
+            # No clean=true: it drops hidden "#" fields and then any item left empty, so an Actor's own error row (for example
+            # {"#error": true, "#debug": ...}) would vanish and look like "no data". A few items, because the first may be a stub.
+            r = c.get(f"/datasets/{dataset_id}/items", params={"format": "json", "limit": 10})
             _check(r)
             items = r.json()
     except httpx.HTTPError as e:
         raise ApifyError("Could not reach Apify. Check the connection and try again.") from e
     except ValueError as e:
         raise ApifyError("Apify sent a reply that could not be read. Try again later.") from e
+    return str(run_id), str(status), items if isinstance(items, list) else []
 
-    if not isinstance(items, list) or not items or not isinstance(items[0], dict):
-        raise ApifyError("LinkedIn returned no data for that profile. It may be private. Paste the profile text instead.")
-    row = items[0]
+
+def _has_content(row: Any) -> bool:
+    """A usable row has at least one visible (non-#) field with a value."""
+    return isinstance(row, dict) and any(not str(k).startswith("#") and v not in (None, "", [], {}) for k, v in row.items())
+
+
+def fetch_profile(env: Settings, linkedin_url: str, diag: list[str] | None = None) -> ProfileData:
+    """Run the Actor for one profile and return what it found. Raises ApifyError with a user-safe message.
+
+    When the run succeeds but returns nothing, it is tried again with the link as the user typed it and with a trailing slash
+    before giving up. `diag`, when given, receives one line per run: run id, status, item count and the first item's field names
+    (names only, never values). The caller decides who may see it."""
+    url = valid_profile_url(linkedin_url)
+    if not url:
+        raise ApifyError("That does not look like a LinkedIn profile link (linkedin.com/in/name).")
+    if not configured(env):
+        raise ApifyError("LinkedIn reading is not turned on. The owner must set APIFY_API_TOKEN.")
+
+    typed = (linkedin_url or "").strip()
+    links: list[str] = []
+    for cand in (url, typed, url + "/"):
+        if cand and cand not in links:
+            links.append(cand)
+
+    run_ids: list[str] = []
+    row = None
+    for link in links:
+        run_id, status, items = _run_once(env, link)
+        run_ids.append(run_id)
+        first = next((i for i in items if isinstance(i, dict)), None)
+        if diag is not None:
+            fields = ", ".join(sorted(str(k) for k in first)[:40]) if first else "none"
+            diag.append(f"Apify run {run_id}: status {status}, {len(items)} item(s), first item fields: {fields}")
+        if _has_content(first):
+            row = first
+            break
+    if row is None:
+        raise ApifyError(f"The scraper returned no result for this profile (Apify run {', '.join(run_ids)}). It may be private, or the scraper may have failed on it. Paste the profile text instead.")
+
     status = str(row.get("status") or "").lower()
     if status == "not_found":
         raise ApifyError("That profile is private, deleted, or not in the scraper's data. Paste the profile text instead.")
