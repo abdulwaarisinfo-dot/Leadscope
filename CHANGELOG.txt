@@ -1,3 +1,10 @@
+0.9.10
+- Peer verdict and poor-fit hit now test MEANING, not just that the quote exists. After the quote passes the text check, one short yes/no AI call gets only the quote and what the user sells (peer) or the named poor-fit sign (hit). Only "yes" keeps the verdict. "no", an unclear answer or any error (limit, key, network) makes it "buyer" / drops the hit, with no cap and no note.
+- The check is made only when a peer verdict or a poor-fit hit was returned, and it counts as one AI action (so it follows the daily limit; at the limit the verdict is dropped).
+- Prompt: learning, exploring or following a topic, being passionate about it, or building their own product never makes someone a peer, and never matches a poor-fit sign.
+- Employment types (Freelance, Freelancer, Self-employed, Full-time, Part-time, Contract) are no longer read as the company name. The lead's company stays empty and the lead shows the type instead (new field "employment"). "Acme · Full-time" gives company "Acme" and type "Full-time". The profile text for the AI says "Employment type: ..." and the prompt tells the AI not to judge company size or role from it.
+- Not changed: scorecard criteria, other caps, templates, coach, accounts, limits, Apify calls.
+
 0.9.9
 - A poor-fit hit ("Matches a poor-fit sign you listed") is now evidence-based, like the peer verdict. The AI must copy one exact quote of under 20 words from the profile or website text into disqualifier_evidence. The app checks that the quote occurs in the text the AI was given (ignoring capitals and spacing). If the quote is missing, too long or not found, the hit and the quote are cleared: no cap of 25 and no note.
 - When a hit is accepted, the quote shows under the score as: Their words: "...".
