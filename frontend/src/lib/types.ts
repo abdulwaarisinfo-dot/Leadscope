@@ -56,6 +56,7 @@ export interface Lead {
   full_name: string;
   job_title: string;
   company_name: string;
+  employment?: string;
   company_website: string;
   linkedin_url: string;
   location: string;
