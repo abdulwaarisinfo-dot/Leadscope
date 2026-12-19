@@ -148,6 +148,7 @@ class Analysis(BaseModel):
     fit_label: Literal["strong", "possible", "weak"] = "possible"
     scorecard: list[Criterion] = []
     disqualifier_hit: str = ""
+    disqualifier_evidence: str = ""  # their own words showing the poor-fit sign; a hit without it is dropped
     prospect_type: Literal["buyer", "peer", ""] = ""
     peer_evidence: str = ""  # their own words showing they sell similar services; a peer verdict without it is dropped
     confidence: Literal["high", "medium", "low", ""] = ""
