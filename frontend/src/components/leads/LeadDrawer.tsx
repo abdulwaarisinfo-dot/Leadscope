@@ -15,6 +15,7 @@ import { cn, displayName, domainOf, dueTone, relativeDay, shortDate } from "@/li
 import { refreshLeadViews, useLead, useSettings } from "@/lib/hooks";
 import type { ActionButton, Analysis, LeadDetail } from "@/lib/types";
 import { DraftEditor } from "./DraftEditor";
+import { LinkedInSection } from "./LinkedInSection";
 import { ScoreCard } from "./ScoreCard";
 
 const SOURCE_LABEL: Record<string, string> = { profile: "Profile", website: "Website", apollo: "Apollo", your_profile: "Your business", inferred: "Inferred" };
@@ -252,6 +253,8 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
             )}
           </>
         )}
+
+        <LinkedInSection data={lead.profile_data} />
 
         <Section title="Contact details">
           <div className="space-y-2">
