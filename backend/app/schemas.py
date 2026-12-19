@@ -247,6 +247,75 @@ class Draft(BaseModel):
     note: str = ""
 
 
+class FullPosition(BaseModel):
+    title: str = ""
+    company: str = ""
+    company_url: str = ""
+    location: str = ""
+    start: str = ""
+    end: str = ""
+    duration: str = ""
+    description: str = ""
+    insights: str = ""
+
+
+class FullEducation(BaseModel):
+    school: str = ""
+    school_url: str = ""
+    degree: str = ""
+    field: str = ""
+    start: str = ""
+    end: str = ""
+
+
+class FullSkill(BaseModel):
+    name: str = ""
+    endorsements: int | None = None
+
+
+class FullCertification(BaseModel):
+    name: str = ""
+    issuer: str = ""
+    authority: str = ""
+    start: str = ""
+    end: str = ""
+
+
+class FullCompany(BaseModel):
+    name: str = ""
+    url: str = ""
+    public_id: str = ""
+
+
+class FullSection(BaseModel):
+    key: str = ""
+    label: str = ""
+    items: list[str] = []
+
+
+class FullProfile(BaseModel):
+    """Every section of the Actor's row for display: no limits, original line breaks, nothing deduplicated. No picture links,
+    logos, ids, birth date or pronoun."""
+
+    headline: str = ""
+    about: str = ""
+    location: str = ""
+    country_code: str = ""
+    followers: str = ""
+    connections: str = ""
+    verified: bool | None = None
+    premium: bool | None = None
+    creator: bool | None = None
+    influencer: bool | None = None
+    profile_created: str = ""
+    current_company: FullCompany = FullCompany()
+    positions: list[FullPosition] = []
+    educations: list[FullEducation] = []
+    skills: list[FullSkill] = []
+    certifications: list[FullCertification] = []
+    other: list[FullSection] = []
+
+
 class LinkedInData(BaseModel):
     """The LinkedIn details saved when a profile was read automatically. Only the mapped fields: never the raw Actor output
     and never the picture link. Values pass through as saved; nothing is added."""
@@ -266,6 +335,12 @@ class LinkedInData(BaseModel):
     volunteering: list[str] = []
     organizations: list[str] = []
     projects: list[str] = []
+    full: FullProfile | None = None  # complete sections; the lists above are the older, shorter version
+
+    @field_validator("full", mode="before")
+    @classmethod
+    def _full(cls, v):
+        return v if isinstance(v, dict) else None
 
     @field_validator("headline", "about", "location", "country", "followers", "connections", mode="before")
     @classmethod
