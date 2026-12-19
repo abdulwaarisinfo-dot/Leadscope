@@ -1,7 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { AlignLeft, Award, BadgeCheck, Briefcase, ChevronDown, GraduationCap, Link2, Linkedin, MapPin, Sparkles, Users } from "lucide-react";
+import { AlignLeft, Award, BadgeCheck, Briefcase, GraduationCap, Link2, Linkedin, MapPin, Sparkles, Users } from "lucide-react";
+import { ClampText } from "@/components/ui/Card";
 import { cn } from "@/lib/format";
 import type { FullProfile, LinkedInData } from "@/lib/types";
 
@@ -29,28 +30,11 @@ function Head({ icon, title, count }: { icon: ReactNode; title: string; count?: 
   );
 }
 
-function More({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {
+function More({ onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {
   return (
-    <button type="button" onClick={onClick} className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-accent hover:underline">
+    <button type="button" onClick={onClick} className="mt-2 text-xs font-medium text-accent hover:underline">
       {children}
-      <ChevronDown className={cn("h-3 w-3 transition-transform", open && "rotate-180")} />
     </button>
-  );
-}
-
-/** Text cut to a few lines, with a toggle. The whole text is always one click away. */
-function Clamp({ text, lines, className }: { text: string; lines: 3 | 4; className?: string }) {
-  const [open, setOpen] = useState(false);
-  const long = text.length > lines * 75 || text.split("\n").length > lines;
-  return (
-    <div>
-      <p className={cn("whitespace-pre-line text-sm leading-relaxed", className, !open && long && (lines === 3 ? "line-clamp-3" : "line-clamp-4"))}>{text}</p>
-      {long && (
-        <More open={open} onClick={() => setOpen(!open)}>
-          {open ? "Show less" : "Read more"}
-        </More>
-      )}
-    </div>
   );
 }
 
@@ -97,7 +81,7 @@ function Role({ p, last }: { p: FullProfile["positions"][number]; last: boolean 
       {p.location && <div className="text-xs text-ink3">{p.location}</div>}
       {p.description && (
         <div className="mt-2">
-          <Clamp text={p.description} lines={3} className="text-ink2" />
+          <ClampText text={p.description} lines={3} className="text-ink2" />
         </div>
       )}
     </li>
@@ -147,7 +131,7 @@ function FullView({ f }: { f: FullProfile }) {
       {f.about && (
         <section>
           <Head icon={<AlignLeft className="h-3.5 w-3.5" />} title="About" />
-          <Clamp text={f.about} lines={4} className="text-ink2" />
+          <ClampText text={f.about} lines={4} className="text-ink2" />
         </section>
       )}
 
@@ -258,7 +242,7 @@ function ShortView({ data }: { data: LinkedInData }) {
       {data.about && (
         <section>
           <h3 className="mb-2 text-sm font-semibold text-ink">About</h3>
-          <Clamp text={data.about} lines={4} className="text-ink2" />
+          <ClampText text={data.about} lines={4} className="text-ink2" />
         </section>
       )}
       {lists.filter(([, items]) => items.length > 0).map(([title, items]) => (
