@@ -562,6 +562,34 @@ def build_full_profile(item: Any) -> dict | None:
         return None
 
 
+def _is_current(p: dict) -> bool:
+    """A position with a start and no end date (the Actor sends timePeriod.endDate as null for a role that is still held)."""
+    tp = p.get("timePeriod") if isinstance(p.get("timePeriod"), dict) else {}
+    start = tp.get("startDate") or p.get("startDate")
+    end = tp.get("endDate") if "endDate" in tp else p.get("endDate")
+    return bool(start) and not end
+
+
+def _headline_role(headline: str, positions: Any, chosen_company: str) -> tuple[str, str] | None:
+    """The Actor's jobTitle/companyName can be the newest entry, such as a part-time board seat, while the person's headline names
+    the company they run. When the headline names the company of a role they still hold, and not the company chosen so far,
+    return that role's (title, company). Nothing else changes: no headline match means the Actor's own choice stays."""
+    head = " ".join(str(headline or "").lower().split())
+    if not head or not isinstance(positions, list):
+        return None
+    if chosen_company and chosen_company.lower() in head:
+        return None
+    for p in positions:  # newest first, as the Actor sends them
+        if not isinstance(p, dict) or not _is_current(p):
+            continue
+        co = p.get("company") if isinstance(p.get("company"), dict) else {}
+        name = _s(co.get("name") or p.get("companyName"))
+        title = _s(p.get("title"))
+        if len(name) >= 3 and title and name.lower() in head:
+            return title, name
+    return None
+
+
 def normalize(item: dict, url: str = "") -> ProfileData:
     original = item
     item = _reshape(item)
@@ -586,6 +614,9 @@ def normalize(item: dict, url: str = "") -> ProfileData:
         or _s(item.get("company"))
         or _s(_first(current, "companyName", "company", "companyname"))
     )
+    alt = _headline_role(_s(_first(item, "headline", "tagline", "subtitle")), positions, company)
+    if alt:
+        title, company = alt
     company, employment = split_company(company)
     employment = employment or employment_word(_s(_first(current, "employmentType", "employment_type", "jobType")))
     data = ProfileData(
