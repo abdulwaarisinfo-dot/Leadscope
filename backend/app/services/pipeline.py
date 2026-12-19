@@ -100,6 +100,13 @@ def apply_action(lead: Lead, action: str, cfg: EffectiveConfig, days: int | None
         lead.accepted_at = now
         lead.invite_sent_at = lead.invite_sent_at or now
         note = "Accepted the LinkedIn request"
+    elif action == "undo_invite":
+        if not lead.invite_sent_at:
+            raise ValueError("The LinkedIn request is not marked as sent.")
+        if lead.accepted_at or lead.linkedin_message_sent_at:
+            raise ValueError("Too late to undo: they already accepted or you already messaged them.")
+        lead.invite_sent_at = None
+        note = "Request sent was undone"
     elif action == "email_sent":
         lead.email_sent_at = lead.email_sent_at or now
         lead.last_touch_at = now
