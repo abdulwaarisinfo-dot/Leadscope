@@ -92,6 +92,29 @@ export interface Activity {
   note: string;
 }
 
+export interface FullProfile {
+  headline: string;
+  about: string;
+  location: string;
+  country_code: string;
+  followers: string;
+  connections: string;
+  verified: boolean | null;
+  premium: boolean | null;
+  creator: boolean | null;
+  influencer: boolean | null;
+  profile_created: string;
+  current_company: { name: string; url: string; public_id: string };
+  positions: {
+    title: string; company: string; company_url: string; location: string; start: string; end: string;
+    duration: string; description: string; insights: string;
+  }[];
+  educations: { school: string; school_url: string; degree: string; field: string; start: string; end: string }[];
+  skills: { name: string; endorsements: number | null }[];
+  certifications: { name: string; issuer: string; authority: string; start: string; end: string }[];
+  other: { key: string; label: string; items: string[] }[];
+}
+
 export interface LinkedInData {
   headline: string;
   about: string;
@@ -108,6 +131,7 @@ export interface LinkedInData {
   volunteering: string[];
   organizations: string[];
   projects: string[];
+  full?: FullProfile | null;
 }
 
 export interface LeadDetail extends Lead {
