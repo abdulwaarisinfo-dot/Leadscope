@@ -114,7 +114,7 @@ def enrich_lead(db: Db, lead: Lead, cfg: EffectiveConfig) -> ApolloResult | None
     return result
 
 
-def _read_linkedin(db: Db, url: str) -> tuple["apify.ProfileData | None", str, bool]:
+def _read_linkedin(db: Db, url: str, diag: list[str] | None = None) -> tuple["apify.ProfileData | None", str, bool]:
     """Read one LinkedIn profile for the signed-in account (db.uid). Returns (data, reason, reused). Used by lead analysis and
     by onboarding. A profile this account already read is reused. Accounts other than the owner get LINKEDIN_READS_PER_DAY
     reads a day; a read that fails or finds nothing is handed back. Assumes the Apify token is set."""
@@ -129,7 +129,7 @@ def _read_linkedin(db: Db, url: str) -> tuple["apify.ProfileData | None", str, b
             return None, LIMIT_MESSAGE, False
         reserved = True
     try:
-        data = apify.fetch_profile(env, url)
+        data = apify.fetch_profile(env, url, diag)  # only a real profile reaches the cache; empty or failed reads are never saved
         db.profile_cache_put(url, data.as_document())
     except apify.ApifyError as e:
         if reserved:
@@ -158,7 +158,12 @@ def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
         msg = "LinkedIn reading did not run: APIFY_API_TOKEN is not set on the server."
         db.log(lead, "profile_fetch_skipped", msg)
         return msg
-    data, why, reused = _read_linkedin(db, lead.linkedin_url)
+    diag: list[str] = []
+    data, why, reused = _read_linkedin(db, lead.linkedin_url, diag)
+    owner = db.get_user(lead.user_id)
+    if diag and owner and owner.is_admin:  # field names and run ids for the owner to debug with; never shown to other accounts
+        for line in diag:
+            db.log(lead, "profile_fetch_diag", line)
     if data is None:
         if why.startswith(LIMIT_MESSAGE):
             msg = f"{LIMIT_MESSAGE} (LinkedIn profile reading did not run.)"
