@@ -92,8 +92,27 @@ export interface Activity {
   note: string;
 }
 
+export interface LinkedInData {
+  headline: string;
+  about: string;
+  location: string;
+  country: string;
+  followers: string;
+  connections: string;
+  experience: string[];
+  education: string[];
+  skills: string[];
+  certifications: string[];
+  languages: string[];
+  honors: string[];
+  volunteering: string[];
+  organizations: string[];
+  projects: string[];
+}
+
 export interface LeadDetail extends Lead {
   profile_text: string;
+  profile_data?: LinkedInData | null;
   activities: Activity[];
 }
 
