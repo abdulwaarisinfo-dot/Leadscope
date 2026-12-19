@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/format";
+import { cn } from "@/lib/cn";
 import { IconButton } from "./Button";
 
 function useDialog(open: boolean, onClose: () => void) {
