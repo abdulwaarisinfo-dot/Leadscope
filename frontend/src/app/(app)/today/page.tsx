@@ -6,6 +6,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useCallback } from "react";
 import { PageHeader } from "@/components/Shell";
 import { LeadDrawer } from "@/components/leads/LeadDrawer";
+import { AcceptanceBatch } from "@/components/today/AcceptanceBatch";
 import { QueueCard } from "@/components/today/QueueCard";
 import { Button } from "@/components/ui/Button";
 import { Avatar, Banner, EmptyState, Skeleton } from "@/components/ui/Misc";
@@ -32,6 +33,10 @@ function TodayView() {
   const date = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
   const due = queue?.counts.due ?? 0;
   const noLeads = !!leads && leads.length === 0;
+  // "Did they accept?" checks are grouped into one pass; everything else stays as it was.
+  const isCheck = (l: Lead) => l.next_action === "check_acceptance";
+  const rest = (xs: Lead[]) => xs.filter((l) => !isCheck(l));
+  const waiting = queue ? [...queue.overdue, ...queue.today].filter(isCheck) : [];
   const subtitle = queue ? (due === 0 ? date : `${date} · ${due} to do${queue.counts.overdue ? `, ${queue.counts.overdue} overdue` : ""}`) : date;
 
   return (
@@ -70,8 +75,9 @@ function TodayView() {
           </div>
         )}
 
-        {queue && queue.overdue.length > 0 && <Group title="Overdue" tone="text-bad" leads={queue.overdue} onOpen={openLead} />}
-        {queue && queue.today.length > 0 && <Group title="Today" leads={queue.today} onOpen={openLead} />}
+        {waiting.length > 0 && <AcceptanceBatch leads={waiting} onOpen={openLead} />}
+        {queue && rest(queue.overdue).length > 0 && <Group title="Overdue" tone="text-bad" leads={rest(queue.overdue)} onOpen={openLead} />}
+        {queue && rest(queue.today).length > 0 && <Group title="Today" leads={rest(queue.today)} onOpen={openLead} />}
 
         {queue && queue.upcoming.length > 0 && (
           <section>
