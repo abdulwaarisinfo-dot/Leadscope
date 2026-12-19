@@ -256,6 +256,7 @@ class LeadOut(BaseModel):
     full_name: str = ""
     job_title: str = ""
     company_name: str = ""
+    employment: str = ""
     company_website: str = ""
     linkedin_url: str = ""
     location: str = ""
