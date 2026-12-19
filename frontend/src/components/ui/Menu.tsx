@@ -1,6 +1,5 @@
 "use client";
 
-import { MoreHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/format";
 
@@ -33,7 +32,6 @@ export function Menu({ label, items, className }: { label: string; items: MenuIt
   return (
     <div ref={ref} className={cn("relative", className)}>
       <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line2 bg-surface px-3 text-sm font-medium text-ink shadow-card transition hover:bg-sunken">
-        <MoreHorizontal className="h-4 w-4" aria-hidden />
         {label}
       </button>
       {open && (
