@@ -1,6 +1,5 @@
 "use client";
 
-import { ArrowUpRight, Check } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Avatar, CopyButton } from "@/components/ui/Misc";
@@ -44,7 +43,7 @@ export function QueueCard({ lead, onOpen }: { lead: Lead; onOpen: (id: number) =
           </p>
         </div>
         <button onClick={() => onOpen(lead.id)} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-sm font-medium text-ink2 transition hover:bg-sunken hover:text-ink" aria-label={`Open ${name}`}>
-          Open <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+          Open
         </button>
       </div>
 
@@ -73,7 +72,7 @@ export function QueueCard({ lead, onOpen }: { lead: Lead; onOpen: (id: number) =
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {canSendOnLinkedIn(lead) && <SendOnLinkedIn lead={lead} size="sm" primary={!lead.buttons.some((b) => b.action === "email_sent")} />}
         {(canSendOnLinkedIn(lead) ? withSendOnLinkedIn(lead.buttons) : lead.buttons).map((b) => (
-          <Button key={b.action + (b.days ?? "")} size="sm" variant={b.tone === "primary" ? "primary" : b.tone === "danger" ? "danger" : "secondary"} loading={busy === b.action + (b.days ?? "")} disabled={!!busy} icon={b.tone === "primary" ? <Check className="h-3.5 w-3.5" /> : undefined} onClick={() => act(b)}>
+          <Button key={b.action + (b.days ?? "")} size="sm" variant={b.tone === "primary" ? "primary" : b.tone === "danger" ? "danger" : "secondary"} loading={busy === b.action + (b.days ?? "")} disabled={!!busy} onClick={() => act(b)}>
             {b.label}
           </Button>
         ))}
