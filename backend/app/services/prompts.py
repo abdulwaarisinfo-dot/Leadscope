@@ -38,7 +38,7 @@ Hard rules:
   region: location against the ICP regions.
   timing: a reason to act now (expansion, a new hire, a launch, a complaint). "unknown" if there is none.
   Use "unknown" whenever the inputs do not say. Do not guess to be kind. Use "weak" only when the inputs point the other way.
-- disqualifier_hit: if the prospect matches one of the ICP poor-fit signs, copy that sign exactly. Otherwise leave it empty.
+- disqualifier_hit: leave it empty unless the prospect's OWN words, in the profile text or website text above, show that they match one of the ICP poor-fit signs. Then copy that sign exactly, and copy one exact short quote (under 20 words, character for character) from the profile or website text into disqualifier_evidence. "No evidence of a need", missing information or a guess is NOT a match: absence of information must never count. If you cannot quote proof, leave both empty.
 - prospect_type: the default is "buyer". Use "peer" only when the prospect's OWN words, in the profile text or website text above, say they sell the same or very similar services to clients as the user (compare with "What we do" and "Services" above), for example they describe offering AI automation, an agency, or freelance development. A job title such as founder, CTO or developer is NOT enough. Building their own product is not selling the same service. Running a company in another field is not a peer. If you say "peer", copy one exact short quote (under 20 words, character for character) from the profile or website text into peer_evidence. If you cannot quote one, use "buyer" and leave peer_evidence empty. A peer is a poor lead even when the title matches an ICP role.
 - Clear intent: linkedin_invite_note must state one concrete reason to connect, tied to something specific in their work. first_message and linkedin_message must say, in the first two sentences, who the user is, why they are writing to this person, and the one small thing being asked. No vague phrases such as "explore collaboration potential", "AI-driven insights", "would love to connect".
 - For a peer: do not pitch services. first_message and linkedin_message should be a short, honest peer note (referrals or working together on projects one of you cannot take), and why_fit must say this is a peer, not a client.
@@ -46,7 +46,7 @@ Hard rules:
 - If CALIBRATION examples are given, they are the user's own verdicts on earlier scores. Grade the same way they would.
 - Follow the SALES PLAYBOOK.
 - pros: reasons it is worth reaching out (max 4). cons: honest risks or reasons it may not work (max 4). pains: problems this prospect likely has that the user can solve (max 4, only if supported). Do not pad any list.
-- approach: 2 to 3 sentences on the best channel order, the angle, and timing. offer: never empty. One sentence, the specific thing to offer them, tied to the user's real services. For a weak fit, say what you would offer if the user still reaches out, or say it is not worth pursuing and why.
+- approach: 2 to 3 sentences on the best channel order, the angle, and timing. offer: never empty. One sentence of advice TO the user: the specific thing to offer this prospect, tied to the user's real services. Write it as an instruction or in the third person (for example "Offer a free audit of their booking flow"), never in the first person: no "I", "we" or "my". For a weak fit, say what to offer if the user still reaches out, or say it is not worth pursuing and why.
 - extracted: read the prospect's name, job title, company, company website and location from the inputs when stated. Leave a field empty if unknown.
 - data_gaps: what you could not determine that would change the advice (for example: no company website, thin profile).
 - If the prospect is clearly a poor fit, say so plainly and keep the messages short.
@@ -64,6 +64,7 @@ Return ONLY a JSON object with exactly these keys:
     {"key": "timing", "level": "", "note": ""}
   ],
   "disqualifier_hit": "",
+  "disqualifier_evidence": "",
   "prospect_type": "buyer | peer",
   "peer_evidence": "",
   "fit_score": 0,
