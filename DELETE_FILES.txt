@@ -1,1 +1,7 @@
-Nothing to delete in this version. (The design-kit leftovers listed in the 0.9.8.1 DELETE_FILES.txt are still in your repo if you have not deleted them yet.)
+Nothing new to delete in this version.
+Still in your repo from the design kit mix-up, delete if you have not yet:
+DESIGN_KIT_README.md
+PROMPT_FOR_CLAUDE_CODE.md
+tailwind.config.ts (top level of the repo only; keep frontend/tailwind.config.ts)
+frontend/src/app/layout_example.tsx
+frontend/src/lib/cn.ts
