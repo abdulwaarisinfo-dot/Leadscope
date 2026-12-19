@@ -1,3 +1,10 @@
+0.9.9
+- A poor-fit hit ("Matches a poor-fit sign you listed") is now evidence-based, like the peer verdict. The AI must copy one exact quote of under 20 words from the profile or website text into disqualifier_evidence. The app checks that the quote occurs in the text the AI was given (ignoring capitals and spacing). If the quote is missing, too long or not found, the hit and the quote are cleared: no cap of 25 and no note.
+- When a hit is accepted, the quote shows under the score as: Their words: "...".
+- Prompt: a poor-fit sign counts only when the prospect's own words show it. "No evidence of a need" or missing information never counts as a match.
+- Prompt: "What to offer" is written as advice to the user (instruction or third person), never as the user speaking in the first person.
+- Old leads keep their stored result. Re-running the analysis uses the new rule. Scorecard, other caps, peer rule, templates, coach, UI and Apify code are unchanged.
+
 0.9.8.1
 - Repair only, no new behaviour. Four files from 0.9.7 never reached the repo, so the code of 0.9.8 called things that did not exist: Analysis.peer_evidence (every analysis crashed) and ProfileData.sections() (owner account crashed after each LinkedIn read). This upload restores them: backend/app/schemas.py, backend/app/services/apify.py, backend/tests/test_api.py, backend/tests/test_profile_depth.py.
 - The old test test_peer_is_capped_and_marked now matches the 0.9.8 rule: a peer verdict needs a quote found in the text, otherwise the verdict stays buyer and the score is not capped. A quoted peer is still capped at 30.
