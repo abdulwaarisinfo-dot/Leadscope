@@ -76,7 +76,7 @@ function Row({ lead, active, onOpen, onKey, apolloReady }: { lead: Lead; active:
         </div>
       </td>
       <td className={cell}>
-        <p className="truncate text-ink">{lead.company_name || <span className="text-ink3">—</span>}</p>
+        <p className="truncate text-ink">{lead.company_name || <span className="text-ink3">{lead.employment || "—"}</span>}</p>
         {lead.company_website && <p className="truncate text-xs text-ink3">{domainOf(lead.company_website)}</p>}
       </td>
       <td className={cell}>
