@@ -16,6 +16,7 @@ import { refreshLeadViews, useLead, useSettings } from "@/lib/hooks";
 import type { ActionButton, Analysis, LeadDetail } from "@/lib/types";
 import { DraftEditor } from "./DraftEditor";
 import { LinkedInSection } from "./LinkedInSection";
+import { SendOnLinkedIn, canSendOnLinkedIn, withSendOnLinkedIn } from "./SendOnLinkedIn";
 import { ScoreCard } from "./ScoreCard";
 
 const SOURCE_LABEL: Record<string, string> = { profile: "Profile", website: "Website", apollo: "Apollo", your_profile: "Your business", inferred: "Inferred" };
@@ -176,7 +177,8 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
                   {lead.next_action === "close_out" && <p className="text-sm text-ink2">You sent every planned follow-up with no reply. Close this lead, or wait a little longer.</p>}
                 </div>
                 <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                  {lead.buttons.map((b) => (
+                  {canSendOnLinkedIn(lead) && <SendOnLinkedIn lead={lead} primary={!lead.buttons.some((b) => b.action === "email_sent")} />}
+                  {(canSendOnLinkedIn(lead) ? withSendOnLinkedIn(lead.buttons) : lead.buttons).map((b) => (
                     <Button key={b.action + (b.days ?? "")} variant={b.tone === "primary" ? "primary" : b.tone === "danger" ? "danger" : "secondary"} loading={busy === `act:${b.action}`} icon={b.tone === "primary" ? <Check className="h-4 w-4" /> : undefined} onClick={() => act(b)}>
                       {b.label}
                     </Button>
