@@ -1,3 +1,7 @@
-Delete these only if they exist in your Leadscope repo (they came from the design kit and do not belong here):
+Delete these files from the repo (they came from the design kit for another project and do not belong in Leadscope):
+DESIGN_KIT_README.md
+PROMPT_FOR_CLAUDE_CODE.md
+tailwind.config.ts
+frontend/src/app/layout_example.tsx
 frontend/src/lib/cn.ts
-frontend/src/app/layout.example.tsx
+Do not delete frontend/tailwind.config.ts. Only the one at the top level of the repo.
