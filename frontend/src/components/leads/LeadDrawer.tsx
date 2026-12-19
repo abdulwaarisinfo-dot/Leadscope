@@ -96,7 +96,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
           <Avatar name={name} size={44} />
           <div className="min-w-0 flex-1">
             <h2 className="truncate text-lg font-semibold tracking-tight text-ink">{name}</h2>
-            <p className="truncate text-sm text-ink2">{[lead.job_title, lead.company_name].filter(Boolean).join(" · ") || (analyzing ? "Reading the profile…" : "No title or company yet")}</p>
+            <p className="truncate text-sm text-ink2">{[lead.job_title, lead.company_name || lead.employment].filter(Boolean).join(" · ") || (analyzing ? "Reading the profile…" : "No title or company yet")}</p>
             <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <StagePill stage={lead.stage} />
               {a && <FitMeter score={a.fit_score} />}
