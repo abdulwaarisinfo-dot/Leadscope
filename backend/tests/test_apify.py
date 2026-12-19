@@ -396,7 +396,8 @@ def test_real_shaped_output_with_awkward_keys_and_numbers_is_stored_and_read(cli
     serve(monkeypatch, FakeApify(items=[item]))
     other = make_client("someone@example.com")
     lead = add(other, linkedin_url=URL)
-    assert lead["full_name"] == "WARIS ALI" and lead["company_name"] == "FlyRank AI" and lead["analysis_status"] == "done"
+    # the headline names Flintel, a role still held, so it beats the Actor's FlyRank AI
+    assert lead["full_name"] == "WARIS ALI" and lead["company_name"] == "Flintel" and lead["analysis_status"] == "done"
     assert any(a["kind"] == "profile_fetched" for a in lead["activities"])
 
 
