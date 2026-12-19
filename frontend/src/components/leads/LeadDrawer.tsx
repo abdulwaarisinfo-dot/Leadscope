@@ -1,12 +1,13 @@
 "use client";
 
-import { AlertTriangle, Check, CircleDot, ExternalLink, Globe, Mail, RefreshCw, Search, Trash2, X } from "lucide-react";
+import { ExternalLink, Globe, Mail, X } from "lucide-react";
 import { useState } from "react";
 import { CoachPanel } from "./CoachPanel";
 import type { ReactNode } from "react";
 import { Button, IconButton } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Fields";
-import { Avatar, Banner, FitMeter, SectionTitle, Skeleton, StagePill } from "@/components/ui/Misc";
+import { Card, ClampText } from "@/components/ui/Card";
+import { Avatar, Banner, FitMeter, Skeleton, StagePill } from "@/components/ui/Misc";
 import { Menu } from "@/components/ui/Menu";
 import { Drawer } from "@/components/ui/Overlay";
 import { useToast } from "@/components/ui/Toast";
@@ -179,7 +180,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
                 <div className="mt-3.5 flex flex-wrap items-center gap-2">
                   {canSendOnLinkedIn(lead) && <SendOnLinkedIn lead={lead} primary={!lead.buttons.some((b) => b.action === "email_sent")} />}
                   {(canSendOnLinkedIn(lead) ? withSendOnLinkedIn(lead.buttons) : lead.buttons).map((b) => (
-                    <Button key={b.action + (b.days ?? "")} variant={b.tone === "primary" ? "primary" : b.tone === "danger" ? "danger" : "secondary"} loading={busy === `act:${b.action}`} icon={b.tone === "primary" ? <Check className="h-4 w-4" /> : undefined} onClick={() => act(b)}>
+                    <Button key={b.action + (b.days ?? "")} variant={b.tone === "primary" ? "primary" : b.tone === "danger" ? "danger" : "secondary"} loading={busy === `act:${b.action}`} onClick={() => act(b)}>
                       {b.label}
                     </Button>
                   ))}
@@ -193,28 +194,32 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
         {a && (
           <>
             <Section title="Why they fit">
-              <p className="text-base leading-relaxed text-ink">{a.summary}</p>
-              <p className="mt-2 text-base leading-relaxed text-ink2">{a.why_fit}</p>
+              <p className="text-sm font-medium leading-relaxed text-ink">{a.summary}</p>
+              {a.why_fit && (
+                <div className="mt-2">
+                  <ClampText text={a.why_fit} lines={3} className="text-ink2" />
+                </div>
+              )}
             </Section>
 
             <ScoreCard key={`${lead.id}-${lead.updated_at}`} lead={lead} />
 
             {(a.pros.length > 0 || a.cons.length > 0) && (
-              <div className="grid gap-5 sm:grid-cols-2">
-                <ListBlock title="In your favor" items={a.pros} icon={<Check className="h-3.5 w-3.5 text-emerald-600" />} />
-                <ListBlock title="Watch out for" items={a.cons} icon={<AlertTriangle className="h-3.5 w-3.5 text-amber-600" />} />
+              <div className="grid gap-3 sm:grid-cols-2">
+                <ListBlock title="In your favor" items={a.pros} tone="good" />
+                <ListBlock title="Watch out for" items={a.cons} tone="warn" />
               </div>
             )}
 
-            {a.pains.length > 0 && <ListBlock title="Problems they likely have" items={a.pains} icon={<CircleDot className="h-3.5 w-3.5 text-ink3" />} />}
+            {a.pains.length > 0 && <ListBlock title="Problems they likely have" items={a.pains} />}
 
             <Section title="How to reach out">
-              <p className="text-base leading-relaxed text-ink">{a.approach}</p>
+              <ClampText text={a.approach} lines={3} className="text-ink" />
               <Steps lead={lead} />
             </Section>
 
-            <Section title="What to offer">
-              <p className="text-base leading-relaxed text-ink">{a.offer || "No specific offer suggested. This lead may not be worth pursuing. Re-run the analysis after adding more detail."}</p>
+            <Section title="What to offer" tone="note">
+              <p className="text-sm leading-relaxed text-ink">{a.offer || "No specific offer suggested. This lead may not be worth pursuing. Re-run the analysis after adding more detail."}</p>
             </Section>
 
             <details className="group rounded-xl border border-line bg-surface">
@@ -245,7 +250,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
             )}
 
             {a.data_gaps.length > 0 && (
-              <Section title="What we could not find">
+              <Section title="What we could not find" tone="note">
                 <ul className="list-disc space-y-1 pl-5 text-sm text-ink2">
                   {a.data_gaps.map((g) => (
                     <li key={g}>{g}</li>
@@ -262,7 +267,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
           <div className="space-y-2">
             <ContactRow icon={<Mail className="h-4 w-4" />} label="Email" value={lead.email} placeholder="Add an email" onSave={(v) => patch({ email: v })}
               extra={!lead.email && settings?.apollo_configured ? (
-                <Button size="sm" loading={busy === "enrich"} icon={<Search className="h-3.5 w-3.5" />} onClick={() => run("enrich", () => api.post<LeadDetail>(`/leads/${id}/enrich`), undefined)}>
+                <Button size="sm" loading={busy === "enrich"} onClick={() => run("enrich", () => api.post<LeadDetail>(`/leads/${id}/enrich`), undefined)}>
                   Find with Apollo
                 </Button>
               ) : null}
@@ -288,7 +293,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
       </div>
 
       <footer className="flex items-center justify-between gap-2 border-t border-line bg-surface px-5 py-3">
-        <Button variant="ghost" size="sm" loading={busy === "reanalyze"} disabled={analyzing} icon={<RefreshCw className="h-3.5 w-3.5" />} onClick={() => run("reanalyze", () => api.post<LeadDetail>(`/leads/${id}/analyze`), "Analyzing again")}>
+        <Button variant="ghost" size="sm" loading={busy === "reanalyze"} disabled={analyzing} onClick={() => run("reanalyze", () => api.post<LeadDetail>(`/leads/${id}/analyze`), "Analyzing again")}>
           Re-run analysis
         </Button>
         {confirmDelete ? (
@@ -312,7 +317,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
             </Button>
           </div>
         ) : (
-          <Button variant="ghost" size="sm" icon={<Trash2 className="h-3.5 w-3.5" />} onClick={() => setConfirmDelete(true)} className="text-ink3 hover:text-bad">
+          <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(true)} className="text-ink3 hover:text-bad">
             Delete
           </Button>
         )}
@@ -323,29 +328,27 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ title, tone, children }: { title: string; tone?: "good" | "warn" | "note"; children: ReactNode }) {
   return (
-    <section>
-      <SectionTitle>{title}</SectionTitle>
+    <Card title={title} tone={tone}>
       {children}
-    </section>
+    </Card>
   );
 }
 
-function ListBlock({ title, items, icon }: { title: string; items: string[]; icon: ReactNode }) {
+function ListBlock({ title, items, tone }: { title: string; items: string[]; tone?: "good" | "warn" }) {
   if (!items.length) return null;
   return (
-    <section>
-      <SectionTitle>{title}</SectionTitle>
-      <ul className="space-y-1.5">
+    <Card title={title} tone={tone}>
+      <ul className="space-y-2">
         {items.map((it) => (
-          <li key={it} className="flex items-start gap-2 text-sm text-ink">
-            <span className="mt-1 shrink-0">{icon}</span>
+          <li key={it} className="flex items-start gap-2.5 text-sm leading-relaxed text-ink">
+            <span className={cn("mt-2 h-1.5 w-1.5 shrink-0 rounded-full", tone === "good" ? "bg-emerald-500" : tone === "warn" ? "bg-amber-500" : "bg-line2")} aria-hidden />
             {it}
           </li>
         ))}
       </ul>
-    </section>
+    </Card>
   );
 }
 
@@ -358,11 +361,12 @@ function Steps({ lead }: { lead: LeadDetail }) {
     { label: "Send the LinkedIn message", done: !!lead.linkedin_message_sent_at },
     { label: "Follow up", done: lead.followups_sent > 0 },
   ];
+  const next = steps.findIndex((s) => !s.done);
   return (
-    <ol className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
+    <ol className="mt-4 space-y-2">
       {steps.map((s, i) => (
-        <li key={s.label} className={cn("flex items-center gap-1.5 text-sm", s.done ? "text-ink" : "text-ink3")}>
-          <span className={cn("flex h-4 w-4 items-center justify-center rounded-full text-2xs font-semibold", s.done ? "bg-emerald-500 text-white" : "bg-sunken text-ink3 ring-1 ring-inset ring-line2")}>{s.done ? <Check className="h-3 w-3" /> : i + 1}</span>
+        <li key={s.label} className={cn("flex items-center gap-2.5 text-sm", s.done ? "text-ink3 line-through" : i === next ? "font-medium text-ink" : "text-ink3")}>
+          <span className={cn("flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-2xs font-semibold", s.done ? "bg-emerald-500 text-white" : i === next ? "bg-ink text-white" : "bg-sunken text-ink3 ring-1 ring-inset ring-line2")}>{i + 1}</span>
           {s.label}
         </li>
       ))}
