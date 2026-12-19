@@ -3,7 +3,8 @@
 import { Check, Copy, Loader2 } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/cn";
+import { cn, fitTone, STAGES } from "@/lib/format";
+import type { Stage } from "@/lib/types";
 
 export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cn("h-4 w-4 animate-spin text-ink3", className)} aria-label="Loading" />;
@@ -15,6 +16,23 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="inline-flex h-5 min-w-5 items-center justify-center rounded border border-line2 bg-surface px-1 font-mono text-2xs text-ink2">{children}</kbd>;
+}
+
+export function StagePill({ stage }: { stage: Stage }) {
+  const s = STAGES[stage] ?? STAGES.new;
+  return <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ring-1 ring-inset", s.tone)}>{s.label}</span>;
+}
+
+export function FitMeter({ score, compact }: { score: number; compact?: boolean }) {
+  const tone = fitTone(score);
+  return (
+    <div className="flex items-center gap-2" title={`Fit score ${score} out of 100`}>
+      <span className={cn("w-7 text-right text-sm font-semibold tabular-nums", tone.text)}>{score}</span>
+      <span className={cn("h-1.5 overflow-hidden rounded-full bg-line", compact ? "w-12" : "w-24")}>
+        <span className={cn("block h-full rounded-full", tone.bar)} style={{ width: `${score}%` }} />
+      </span>
+    </div>
+  );
 }
 
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {
