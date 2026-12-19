@@ -1,3 +1,12 @@
+0.9.15 (includes 0.9.14, 0.9.13, 0.9.12 and 0.9.11 files, so it can be uploaded on its own)
+- Buttons are text only now, in the whole app. The icon on a button is never drawn (Button component, Copy button, "More" menu, Open, Open sent invitations, Upload Connections file, Copy note and open LinkedIn). Loading spinners stay. Icons that are not on buttons (page headings, the From LinkedIn card) are unchanged.
+- Lead drawer analysis area redesigned, same content, nothing removed:
+  1. Every section is its own card with a plain heading (new components/ui/Card.tsx). In your favor is a soft green card, Watch out for a soft amber card, What to offer and What we could not find are quiet grey cards.
+  2. Why they fit: the summary is the lead line, the longer text is cut to 3 lines with "Read more". How to reach out: same cut.
+  3. Icons removed from the lists (small coloured dots instead). The four steps are a vertical list: done steps greyed and struck through, the current step dark and bold.
+  4. Why this score (ScoreCard.tsx) is not changed. Scoring, templates, coach, accounts and limits are not changed.
+- LinkedIn section: its Read more links no longer show arrows.
+
 0.9.14 (includes 0.9.13, 0.9.12 and 0.9.11 files, so it can be uploaded on its own)
 - Less manual tracking of LinkedIn requests:
   1. One click for the request step: "Copy note and open LinkedIn" copies the request note, opens the person's profile in a new tab and records the request as sent. A message shows the next check date and an Undo link (6 seconds). The old button is now "I already sent it", for requests sent elsewhere. It shows in the lead drawer and on the Today cards, only when the lead has a LinkedIn link.
