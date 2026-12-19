@@ -265,11 +265,22 @@ def check_peer(result: Analysis, lead: Lead, site_text: str = "") -> None:
         result.peer_evidence = ""
 
 
+def check_disqualifier(result: Analysis, lead: Lead, site_text: str = "") -> None:
+    """A poor-fit hit (it caps the score at 25) needs a short quote copied from what the AI was given, same check as a peer verdict.
+    Without it the hit and its quote are cleared, so no cap and no note are applied."""
+    if not (result.disqualifier_hit or "").strip():
+        result.disqualifier_evidence = ""
+        return
+    if not _quoted(result.disqualifier_evidence, (lead.profile_text or "")[:7000], lead.job_title, lead.company_name, site_text):
+        result.disqualifier_hit = ""
+        result.disqualifier_evidence = ""
+
+
 def apply_scoring(result: Analysis, profile: BusinessProfile) -> None:
     """Replace the model's guessed score with the one computed from its graded criteria."""
     from . import scoring
 
-    computed = scoring.compute([c.model_dump() for c in result.scorecard], profile.icp or {}, result.disqualifier_hit, result.prospect_type, result.peer_evidence)
+    computed = scoring.compute([c.model_dump() for c in result.scorecard], profile.icp or {}, result.disqualifier_hit, result.prospect_type, result.peer_evidence, result.disqualifier_evidence)
     if computed is None:
         return  # no scorecard (demo or an old-style answer): keep the model's own score
     result.fit_score = computed["score"]
@@ -336,6 +347,7 @@ def run_analysis(lead_id: int) -> None:
                 )
                 result.demo = False
                 check_peer(result, lead, site.text if site else "")
+                check_disqualifier(result, lead, site.text if site else "")
                 apply_scoring(result, profile)
             else:
                 result = Analysis.model_validate(demo.demo_analysis(profile, lead, site))
@@ -357,7 +369,7 @@ def run_analysis(lead_id: int) -> None:
             # no verdict, no pitch, no follow-ups, and a plain connection note that claims nothing.
             first = re.sub(r"\d+", "", slug).split()[:1]
             result.summary = "Only the LinkedIn link was given, so there is nothing to judge yet."
-            result.prospect_type, result.disqualifier_hit, result.confidence = "", "", "low"
+            result.prospect_type, result.disqualifier_hit, result.disqualifier_evidence, result.confidence = "", "", "", "low"
             result.fit_score, result.fit_label = min(result.fit_score, 10), "weak"
             result.score_notes = ["Not scored: nothing about this person was read. Paste their profile text for a real score."]
             result.why_fit = result.approach = result.offer = result.linkedin_message = ""
