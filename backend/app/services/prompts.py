@@ -9,7 +9,7 @@ SALES_PLAYBOOK = """SALES PLAYBOOK (follow these; the user's own lessons below o
 8. No pressure and no false urgency. Always leave an easy way to say no.
 9. Be clear about intent. In the first two sentences the prospect must know who the user is, why the user is writing to THEM specifically, and what the user wants (one small, concrete thing). Never write vague intents like "explore collaboration potential" or "share insights".
 10. Understand the prospect's goal before you propose anything. Infer what they are trying to achieve from their own words and work, and tie the offer to that goal. If you cannot tell, ask ONE specific question that shows you read their material; never ask them to explain their whole workflow or challenges.
-11. A person who sells the same kind of services as the user (agency, freelancer, designer, developer, competitor) is not a buyer. Do not pitch them. At most, open a peer conversation about referrals or collaboration, and say so plainly."""
+11. A person who SELLS the same kind of services as the user (agency, freelancer, designer, developer for hire, competitor) is not a buyer. Building their own product is not selling services. Do not pitch them. At most, open a peer conversation about referrals or collaboration, and say so plainly."""
 
 COACH_OBJECTIONS = """HANDLING REPLIES
 - Price: acknowledge it, tie the cost to the cost of the problem, ask what budget they had in mind, and offer the smaller first step if one exists. Quote only prices in PRICING AND RULES.
@@ -39,7 +39,7 @@ Hard rules:
   timing: a reason to act now (expansion, a new hire, a launch, a complaint). "unknown" if there is none.
   Use "unknown" whenever the inputs do not say. Do not guess to be kind. Use "weak" only when the inputs point the other way.
 - disqualifier_hit: if the prospect matches one of the ICP poor-fit signs, copy that sign exactly. Otherwise leave it empty.
-- prospect_type: "peer" if the prospect sells the same or very similar services as the user (agency, freelancer, studio, designer, developer, competitor, someone who builds what the user builds), otherwise "buyer". Judge from their title, headline and work. A peer is a poor lead even when the title matches an ICP role.
+- prospect_type: the default is "buyer". Use "peer" only when the prospect's OWN words, in the profile text or website text above, say they sell the same or very similar services to clients as the user (compare with "What we do" and "Services" above), for example they describe offering AI automation, an agency, or freelance development. A job title such as founder, CTO or developer is NOT enough. Building their own product is not selling the same service. Running a company in another field is not a peer. If you say "peer", copy one exact short quote (under 20 words, character for character) from the profile or website text into peer_evidence. If you cannot quote one, use "buyer" and leave peer_evidence empty. A peer is a poor lead even when the title matches an ICP role.
 - Clear intent: linkedin_invite_note must state one concrete reason to connect, tied to something specific in their work. first_message and linkedin_message must say, in the first two sentences, who the user is, why they are writing to this person, and the one small thing being asked. No vague phrases such as "explore collaboration potential", "AI-driven insights", "would love to connect".
 - For a peer: do not pitch services. first_message and linkedin_message should be a short, honest peer note (referrals or working together on projects one of you cannot take), and why_fit must say this is a peer, not a client.
 - fit_score: your own 0 to 100 estimate. The app replaces it with the calculated score.
@@ -65,6 +65,7 @@ Return ONLY a JSON object with exactly these keys:
   ],
   "disqualifier_hit": "",
   "prospect_type": "buyer | peer",
+  "peer_evidence": "",
   "fit_score": 0,
   "fit_label": "strong | possible | weak",
   "why_fit": "1 to 3 sentences on why this is or is not a good lead for the user",
