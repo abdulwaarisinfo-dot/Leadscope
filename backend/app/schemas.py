@@ -247,6 +247,37 @@ class Draft(BaseModel):
     note: str = ""
 
 
+class LinkedInData(BaseModel):
+    """The LinkedIn details saved when a profile was read automatically. Only the mapped fields: never the raw Actor output
+    and never the picture link. Values pass through as saved; nothing is added."""
+
+    headline: str = ""
+    about: str = ""
+    location: str = ""
+    country: str = ""
+    followers: str = ""
+    connections: str = ""
+    experience: list[str] = []
+    education: list[str] = []
+    skills: list[str] = []
+    certifications: list[str] = []
+    languages: list[str] = []
+    honors: list[str] = []
+    volunteering: list[str] = []
+    organizations: list[str] = []
+    projects: list[str] = []
+
+    @field_validator("headline", "about", "location", "country", "followers", "connections", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return "" if v is None else str(v)
+
+    @field_validator("experience", "education", "skills", "certifications", "languages", "honors", "volunteering", "organizations", "projects", mode="before")
+    @classmethod
+    def _items(cls, v):
+        return [str(x) for x in v if x not in (None, "")] if isinstance(v, list) else []
+
+
 class LeadOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -287,6 +318,7 @@ class LeadOut(BaseModel):
 
 class LeadDetail(LeadOut):
     profile_text: str = ""
+    profile_data: LinkedInData | None = None  # only for leads whose LinkedIn profile was read automatically
     activities: list[ActivityOut] = []
 
 
