@@ -48,6 +48,7 @@ def test_social_services_founder_stays_buyer(client, monkeypatch):
 
 def test_real_quote_makes_a_peer_and_is_shown(client, monkeypatch):
     _icp_profile(client)
+    monkeypatch.setattr("app.services.analysis.generate_text", lambda *a, **k: "yes")  # the meaning check agrees
     serve(monkeypatch, prospect_type="peer", peer_evidence="I BUILD AI automations   for businesses")  # case and spacing differences are fine
     a = run(client, AGENCY_TEXT, "https://linkedin.com/in/omar")
     assert a["prospect_type"] == "peer" and a["fit_score"] == 30
