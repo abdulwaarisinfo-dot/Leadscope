@@ -20,7 +20,8 @@ interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ReactNode;
 }
 
-export function Button({ variant = "secondary", size = "md", loading, icon, children, className, disabled, type = "button", ...rest }: Props) {
+// `icon` is still accepted so existing call sites compile, but buttons are text-only: it is never drawn.
+export function Button({ variant = "secondary", size = "md", loading, icon: _icon, children, className, disabled, type = "button", ...rest }: Props) {
   return (
     <button
       type={type}
@@ -33,7 +34,7 @@ export function Button({ variant = "secondary", size = "md", loading, icon, chil
       )}
       {...rest}
     >
-      {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : icon}
+      {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
       {children}
     </button>
   );
