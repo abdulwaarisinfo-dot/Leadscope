@@ -46,6 +46,7 @@ class ProfileData:
     headline: str = ""
     job_title: str = ""
     company_name: str = ""
+    employment: str = ""  # Freelance, Self-employed, Full-time...: how they work, never a company name
     location: str = ""
     country: str = ""
     profile_url: str = ""
@@ -85,6 +86,8 @@ class ProfileData:
         name = self.full_name or " ".join(x for x in (self.first_name, self.last_name) if x)
         role = " at ".join(x for x in (self.job_title, self.company_name) if x)
         lines.append(", ".join(x for x in (name, role) if x))
+        if self.employment:
+            lines.append(f"Employment type: {self.employment} (this is how they work, not a company name)")
         if self.headline:
             lines.append(f"Headline: {self.headline}")
         place = self.place()
@@ -287,6 +290,31 @@ def fetch_profile(env: Settings, linkedin_url: str, diag: list[str] | None = Non
 # ---------- normalizing ----------
 
 
+_EMPLOYMENT = {"freelance": "Freelance", "freelancer": "Freelance", "self-employed": "Self-employed", "self employed": "Self-employed", "selfemployed": "Self-employed",
+               "full-time": "Full-time", "full time": "Full-time", "part-time": "Part-time", "part time": "Part-time", "contract": "Contract", "contractor": "Contract"}
+
+
+def employment_word(text: str) -> str:
+    """"Freelancer", "Self-employed", "Full-time"... -> the label, or "" if the text is anything else (a real company name)."""
+    return _EMPLOYMENT.get(re.sub(r"[^\w -]", "", str(text or "")).strip().lower(), "")
+
+
+def split_company(raw: str) -> tuple[str, str]:
+    """LinkedIn shows "Acme · Full-time" or just "Freelance" where a company name goes. Returns (company, employment type):
+    employment words are never a company, so "Freelance" gives ("", "Freelance")."""
+    company, kind = [], ""
+    for part in re.split(r"\s+[·•|]\s+", str(raw or "")):
+        part = part.strip()
+        if not part:
+            continue
+        label = employment_word(part)
+        if label:
+            kind = kind or label
+        else:
+            company.append(part)
+    return " · ".join(company), kind
+
+
 def _first(d: dict, *keys: str) -> Any:
     for k in keys:
         v = d.get(k)
@@ -420,6 +448,8 @@ def normalize(item: dict, url: str = "") -> ProfileData:
         or _s(item.get("company"))
         or _s(_first(current, "companyName", "company", "companyname"))
     )
+    company, employment = split_company(company)
+    employment = employment or employment_word(_s(_first(current, "employmentType", "employment_type", "jobType")))
     data = ProfileData(
         first_name=first,
         last_name=last,
@@ -427,6 +457,7 @@ def normalize(item: dict, url: str = "") -> ProfileData:
         headline=_s(_first(item, "headline", "tagline", "subtitle")),
         job_title=title,
         company_name=company,
+        employment=employment,
         location=_s(_first(item, "location", "locationName", "geoLocationName", "addressWithCountry", "city")),
         country=_s(_first(item, "country", "countryName", "geoCountryName", "countryCode")),
         profile_url=valid_profile_url(_s(_first(item, "linkedinUrl", "input_url", "profileUrl", "profile_url", "url", "inputUrl", "linkedin_url"))) or url,
