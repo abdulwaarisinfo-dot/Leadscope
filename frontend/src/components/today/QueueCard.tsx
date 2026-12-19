@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { cn, displayName, dueTone, relativeDay } from "@/lib/format";
 import { refreshLeadViews } from "@/lib/hooks";
 import type { ActionButton, Lead, LeadDetail } from "@/lib/types";
+import { SendOnLinkedIn, canSendOnLinkedIn, withSendOnLinkedIn } from "@/components/leads/SendOnLinkedIn";
 
 export function QueueCard({ lead, onOpen }: { lead: Lead; onOpen: (id: number) => void }) {
   const toast = useToast();
@@ -70,7 +71,8 @@ export function QueueCard({ lead, onOpen }: { lead: Lead; onOpen: (id: number) =
       )}
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
-        {lead.buttons.map((b) => (
+        {canSendOnLinkedIn(lead) && <SendOnLinkedIn lead={lead} size="sm" primary={!lead.buttons.some((b) => b.action === "email_sent")} />}
+        {(canSendOnLinkedIn(lead) ? withSendOnLinkedIn(lead.buttons) : lead.buttons).map((b) => (
           <Button key={b.action + (b.days ?? "")} size="sm" variant={b.tone === "primary" ? "primary" : b.tone === "danger" ? "danger" : "secondary"} loading={busy === b.action + (b.days ?? "")} disabled={!!busy} icon={b.tone === "primary" ? <Check className="h-3.5 w-3.5" /> : undefined} onClick={() => act(b)}>
             {b.label}
           </Button>
