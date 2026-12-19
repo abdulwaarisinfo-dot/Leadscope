@@ -2,7 +2,7 @@
 
 import { MoreHorizontal } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { cn } from "@/lib/format";
+import { cn } from "@/lib/cn";
 
 export interface MenuItem {
   label: string;
