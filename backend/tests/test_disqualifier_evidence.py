@@ -22,6 +22,7 @@ def setup(client, monkeypatch, **fields):
         "industries": [], "roles": [], "company_size": "", "regions": [], "pains": [], "disqualifiers": [SIGN]}})
     client.put("/api/settings", json={"llm_provider": "openai", "llm_api_key": "sk-test"})
     monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: {**GOOD, "scorecard": SCORECARD, **fields})
+    monkeypatch.setattr("app.services.analysis.generate_text", lambda *a, **k: "yes")  # the meaning check agrees
 
 
 def run(client, text, n):
