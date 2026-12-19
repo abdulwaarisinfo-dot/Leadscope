@@ -8,7 +8,7 @@ from .test_apify import FakeApify, add, env, serve  # noqa: F401  (env is a fixt
 from .test_profile_depth import LEO
 
 URL = "https://www.linkedin.com/in/leonardo-meza-m-168342100"
-EXPOSED = {"headline", "about", "location", "country", "followers", "connections", "experience", "education", "skills", "certifications", "languages", "honors", "volunteering", "organizations", "projects"}
+EXPOSED = {"headline", "about", "location", "country", "followers", "connections", "experience", "education", "skills", "certifications", "languages", "honors", "volunteering", "organizations", "projects", "full"}
 
 
 def test_detail_has_the_mapped_fields_and_no_raw_or_picture(client, env, monkeypatch):
