@@ -1,3 +1,8 @@
+0.9.11
+- New collapsible section "Read from LinkedIn" in the lead drawer (above Contact details). It shows what was read from the person's LinkedIn profile: headline, about, location and country, followers and connections, experience, education, skills, certifications, languages, projects, honors, organizations and volunteer experience. Empty parts are hidden; if nothing was read the section does not appear. Nothing is filled in or guessed.
+- API: GET/PATCH /api/leads/{id} (and the other single-lead responses) now include "profile_data". It holds only the mapped fields above as text and lists. It does NOT include the raw Actor output, the profile picture link, ids or the company fields. It is null for leads whose profile was pasted or not read automatically. The lead list response is unchanged. Existing fields are unchanged, so older API consumers keep working.
+- Not changed: database models and saved records, Apify extraction and normalization, AI prompts, scoring, analysis, templates, coach, accounts, limits.
+
 0.9.10
 - Peer verdict and poor-fit hit now test MEANING, not just that the quote exists. After the quote passes the text check, one short yes/no AI call gets only the quote and what the user sells (peer) or the named poor-fit sign (hit). Only "yes" keeps the verdict. "no", an unclear answer or any error (limit, key, network) makes it "buyer" / drops the hit, with no cap and no note.
 - The check is made only when a peer verdict or a poor-fit hit was returned, and it counts as one AI action (so it follows the daily limit; at the limit the verdict is dropped).
