@@ -1,6 +1,5 @@
 "use client";
 
-import { ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -48,7 +47,7 @@ export function SendOnLinkedIn({ lead, size = "md", primary = true }: { lead: Le
   };
 
   return (
-    <Button size={size} variant={primary ? "primary" : "secondary"} loading={busy} icon={<ExternalLink className="h-4 w-4" />} onClick={go}>
+    <Button size={size} variant={primary ? "primary" : "secondary"} loading={busy} onClick={go}>
       {note ? "Copy note and open LinkedIn" : "Open LinkedIn and mark sent"}
     </Button>
   );
