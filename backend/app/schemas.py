@@ -149,6 +149,7 @@ class Analysis(BaseModel):
     scorecard: list[Criterion] = []
     disqualifier_hit: str = ""
     prospect_type: Literal["buyer", "peer", ""] = ""
+    peer_evidence: str = ""  # their own words showing they sell similar services; a peer verdict without it is dropped
     confidence: Literal["high", "medium", "low", ""] = ""
     score_notes: list[str] = []
     why_fit: str = ""
