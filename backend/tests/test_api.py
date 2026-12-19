@@ -586,6 +586,7 @@ def test_peer_is_capped_and_marked(client, monkeypatch):
     d0 = client.get(f"/api/leads/{add_lead(client, linkedin_url='https://linkedin.com/in/nope')['id']}").json()
     assert d0["analysis"]["prospect_type"] == "buyer" and d0["analysis"]["fit_score"] == 89
     peer = {**GOOD, "scorecard": SCORECARD, "prospect_type": "peer", "peer_evidence": "Running a 4-clinic dental group"}
+    monkeypatch.setattr("app.services.analysis.generate_text", lambda *a, **k: "yes")  # the meaning check says the quote proves it
     monkeypatch.setattr("app.services.analysis.generate_json", lambda *a, **k: peer)
     lead = add_lead(client)
     d = client.get(f"/api/leads/{lead['id']}").json()
