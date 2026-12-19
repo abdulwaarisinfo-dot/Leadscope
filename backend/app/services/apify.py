@@ -9,8 +9,10 @@ sent to the browser or put in an error message.
 """
 
 import json
+import logging
 import re
 import time
+from datetime import datetime, timezone
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -18,6 +20,7 @@ import httpx
 
 from ..config import Settings
 
+log = logging.getLogger(__name__)
 API = "https://api.apify.com/v2"
 PROFILE_URL_RE = re.compile(r"^https?://([a-z]{2,3}\.)?linkedin\.com/in/([^/?#\s]+)", re.I)
 MAX_RAW_BYTES = 60_000
@@ -67,6 +70,7 @@ class ProfileData:
     company_website: str = ""
     profile_picture_url: str = ""
     raw: dict | None = None
+    full: dict | None = None  # every section as the Actor returned it, for display only; the AI text never reads it
 
     def as_document(self) -> dict:
         """What is stored on the lead. Empty fields stay empty; nothing is invented."""
@@ -425,7 +429,141 @@ def _safe(v: Any, depth: int = 0) -> Any:
     return str(v)
 
 
+# ---- Full-detail copy, for display only. The analysis text (to_text) never reads it. ---------------------------------------
+# Built from the Actor's own field names, with no character or record limits, original line breaks, nothing deduplicated and
+# nothing invented. Missing or odd values give empty text or an empty list, never an error.
+
+_MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+_OTHER_SECTIONS = (
+    ("languages", "Languages"), ("courses", "Courses"), ("honors", "Honors and awards"), ("projects", "Projects"),
+    ("publications", "Publications"), ("patents", "Patents"), ("testScores", "Test scores"), ("organizations", "Organizations"),
+    ("volunteerExperiences", "Volunteer experience"), ("volunteerCauses", "Volunteer causes"), ("mutualConnections", "Mutual connections"),
+)
+_SKIP_KEY_WORDS = ("logo", "image", "picture", "photo", "urn", "trackingid", "versiontag")
+
+
+def _t(v: Any) -> str:
+    """Text exactly as given (line breaks kept, only outer blanks trimmed). Numbers as text; anything else is empty."""
+    if isinstance(v, bool) or v is None:
+        return ""
+    if isinstance(v, (int, float)):
+        return str(int(v)) if isinstance(v, float) and v.is_integer() else str(v)
+    if isinstance(v, str):
+        return v.replace("\r\n", "\n").replace("\r", "\n").strip()
+    return ""
+
+
+def _d(v: Any) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def _l(v: Any) -> list:
+    return v if isinstance(v, list) else []
+
+
+def _when(v: Any) -> str:
+    """{"month": 6, "year": 2016} -> "Jun 2016"; {"year": 2014} -> "2014"; nothing -> ""."""
+    v = _d(v)
+    year, month = _t(v.get("year")), v.get("month")
+    if not year:
+        return ""
+    if isinstance(month, int) and not isinstance(month, bool) and 1 <= month <= 12:
+        return f"{_MONTHS[month - 1]} {year}"
+    return year
+
+
+def _period(item: dict, open_end: bool) -> tuple[str, str]:
+    tp = _d(item.get("timePeriod"))
+    start, end = _when(tp.get("startDate")), _when(tp.get("endDate"))
+    if start and not end and open_end:
+        end = "Present"
+    return start, end
+
+
+def _plain(v: Any, depth: int = 0) -> str:
+    """Any value as readable text, for sections whose item shape is not confirmed. Keys are the Actor's own; image keys are skipped."""
+    if isinstance(v, dict):
+        if depth > 3:
+            return ""
+        lines = []
+        for k, x in v.items():
+            if any(w in str(k).lower() for w in _SKIP_KEY_WORDS):
+                continue
+            text = _plain(x, depth + 1)
+            if text:
+                lines.append(f"{k}: {text}" if "\n" not in text else f"{k}:\n{text}")
+        return "\n".join(lines)
+    if isinstance(v, list):
+        return ", ".join(t for t in (_plain(x, depth + 1) for x in v) if t)
+    return _t(v)
+
+
+def build_full_profile(item: Any) -> dict | None:
+    """Every section of one Actor row, for the lead drawer. Returns None if the row is not a dict or something breaks."""
+    try:
+        if not isinstance(item, dict):
+            return None
+        company = _d(item.get("currentCompany"))
+        created = item.get("created")
+        made = ""
+        if isinstance(created, (int, float)) and not isinstance(created, bool) and created > 0:
+            try:
+                made = datetime.fromtimestamp(created / 1000, tz=timezone.utc).strftime("%Y-%m-%d")
+            except (OverflowError, OSError, ValueError):
+                made = ""
+        positions = []
+        for p in _l(item.get("positions")):
+            p = _d(p)
+            co = _d(p.get("company"))
+            start, end = _period(p, True)
+            positions.append({
+                "title": _t(p.get("title")), "company": _t(co.get("name")), "company_url": _t(co.get("url")),
+                "location": _t(p.get("locationName")), "start": start, "end": end, "duration": _t(p.get("totalDuration")),
+                "description": _t(p.get("description")), "insights": _t(p.get("insights")),
+            })
+        educations = []
+        for e in _l(item.get("educations")):
+            e = _d(e)
+            start, end = _period(e, False)
+            educations.append({
+                "school": _t(e.get("schoolName")), "school_url": _t(e.get("schoolUrl")), "degree": _t(e.get("degreeName")),
+                "field": _t(e.get("fieldOfStudy")), "start": start, "end": end,
+            })
+        skills = []
+        for sk in _l(item.get("skills")):
+            sk = _d(sk)
+            n = sk.get("endorsements")
+            skills.append({"name": _t(sk.get("name")), "endorsements": n if isinstance(n, int) and not isinstance(n, bool) else None})
+        certs = []
+        for c in _l(item.get("certifications")):
+            c = _d(c)
+            start, end = _period(c, False)
+            certs.append({"name": _t(c.get("name")), "issuer": _t(c.get("issuer")), "authority": _t(c.get("authority")), "start": start, "end": end})
+        other = []
+        for key, label in _OTHER_SECTIONS:
+            lines = [t for t in (_plain(x) for x in _l(item.get(key))) if t]
+            if lines:
+                other.append({"key": key, "label": label, "items": lines})
+        flag = lambda k: item.get(k) if isinstance(item.get(k), bool) else None  # noqa: E731
+        return {
+            "headline": _t(item.get("headline")), "about": _t(item.get("summary")), "location": _t(item.get("geoLocationName")),
+            "country_code": _t(item.get("countryCode")), "followers": _t(item.get("followerCount")), "connections": _t(item.get("connectionsCount")),
+            "verified": flag("isVerified"), "premium": flag("premium"), "creator": flag("creator"), "influencer": flag("influencer"),
+            "profile_created": made,
+            "current_company": {"name": _t(company.get("name")), "url": _t(company.get("url")), "public_id": _t(item.get("companyPublicId"))},
+            "positions": [x for x in positions if any(x.values())],
+            "educations": [x for x in educations if any(x.values())],
+            "skills": [x for x in skills if x["name"]],
+            "certifications": [x for x in certs if any(x.values())],
+            "other": other,
+        }
+    except Exception:  # never let a display copy break a profile read
+        log.exception("Could not build the full profile copy")
+        return None
+
+
 def normalize(item: dict, url: str = "") -> ProfileData:
+    original = item
     item = _reshape(item)
     positions = _first(item, "experience", "experiences", "positions", "position", "positionHistory", "workExperience")
     current = {}
@@ -483,6 +621,7 @@ def normalize(item: dict, url: str = "") -> ProfileData:
         data.public_identifier = m.group(2) if m else ""
     if len(json.dumps(item, default=str)) <= MAX_RAW_BYTES:
         data.raw = _safe(item)
+    data.full = build_full_profile(original)  # built from the Actor's row whatever its size, so nothing is lost when raw is too big to keep
     # A reply with nothing useful (for example an error item) must not become a blank lead.
     if not (data.full_name or data.headline or data.job_title or data.company_name or data.about):
         msg = _s(_first(item, "error", "message", "errorMessage"))
