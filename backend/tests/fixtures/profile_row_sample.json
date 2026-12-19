@@ -1,0 +1,334 @@
+{
+ "firstName": "Sample",
+ "lastName": "Person",
+ "headline": "Human First | Here to Support, Encourage and Guide Those Navigating Life’s Toughest Turbulences | Sharing Experiences, Perspective and Hope from my Own Journey ",
+ "jobTitle": "Founder",
+ "companyName": "HRM Solutions Dubai",
+ "geoLocationName": "India",
+ "countryCode": "IN",
+ "followerCount": 87335,
+ "connectionsCount": 30000,
+ "inputUrl": "https://www.linkedin.com/in/sample-person-123456",
+ "publicIdentifier": "sample-person-123456",
+ "summary": "About Me\nEntrepreneurship has taught me that recruitment is never just about filling positions—it's about understanding people.\nOver the years, I've learned that the best hiring decisions aren't made from impressive CVs alone. They come from evaluating character, attitude, integrity, and the willingness to grow.\n\nFor All Recruitment needs please write in \n\ncontact@example.com\n\n",
+ "companyLinkedinUrl": "https://www.linkedin.com/company/hrm-dubai/",
+ "companyPublicId": "hrm-dubai",
+ "currentCompany": {
+  "entityUrn": "urn:li:fsd_company:78287246",
+  "name": "HRM Solutions Dubai",
+  "universalName": "hrm-dubai",
+  "url": "https://www.linkedin.com/company/hrm-dubai/"
+ },
+ "positions": [
+  {
+   "title": "Founder",
+   "locationName": "UAE I UK I India I KSA · On-site",
+   "timePeriod": {
+    "startDate": {
+     "month": 6,
+     "year": 2016
+    },
+    "endDate": null
+   },
+   "totalDuration": "10 yrs 7 mos",
+   "description": ".We are an international specialist hospitality executive search firm that puts people at the heart of everything we do. To us, individuals are never just commodities — they are capable, talented, and unique professionals with stories, skills, and ambitions. We take pride in working closely with such individuals, often over many years, to help them shape their careers while enabling our clients to build exceptional teams.\n\nAs a headhunting firm, we focus on recruiting senior leaders and high-level executives for the global hospitality industry. Our work is defined by a discreet, thorough, and highly personalized approach: understanding each client’s needs in depth, conducting extensive market research, leveraging our industry networks, and carefully assessing each candidate’s fit both professionally and culturally.\n\nWe are trusted partners for organizations seeking senior leadership talent in roles such as CFO, Director of Culinary, General Manager, Executive Chef, and other key executive positions where expertise and vision are essential.\n\nThe majority of our mandates come from long-standing relationships, references, and repeat business — a testament to the trust and confidence our clients and candidates place in us.",
+   "insights": "Skills: International Recruitment · New Business Development · Executive Search · Public Speaking · Business Ownership",
+   "company": {
+    "url": "https://www.linkedin.com/company/78287246/",
+    "name": "HRM Solutions Dubai"
+   }
+  },
+  {
+   "title": "Consultant Food and Beverage ",
+   "locationName": "Dubai, United Arab Emirates",
+   "timePeriod": {
+    "startDate": {
+     "year": 2014
+    },
+    "endDate": {
+     "year": 2016
+    }
+   },
+   "totalDuration": "2 yrs",
+   "description": "Preparing Food and Beverage Concepts for M Gallery on The Palm with a Mentor .Travelled to Hertfordshire cooking for Royalty with a Signature Caeser Salad",
+   "company": {
+    "url": "https://www.linkedin.com/company/78287246/",
+    "name": "HRM Solutions Dubai"
+   }
+  },
+  {
+   "title": "Executive Chef",
+   "locationName": "Dubai, United Arab Emirates",
+   "timePeriod": {
+    "startDate": {
+     "year": 2010
+    },
+    "endDate": {
+     "year": 2014
+    }
+   },
+   "totalDuration": "4 yrs",
+   "description": "The Best Food and Beverage among 26 Moevenpick Hotels - Another Boss who pointed me to my calling",
+   "company": {
+    "url": "https://www.linkedin.com/company/3055/",
+    "name": "Accor"
+   }
+  },
+  {
+   "title": "Executive Sous  Chef Pre opening ",
+   "locationName": "Dubai, United Arab Emirates",
+   "timePeriod": {
+    "startDate": {
+     "month": 7,
+     "year": 2004
+    },
+    "endDate": {
+     "month": 6,
+     "year": 2009
+    }
+   },
+   "totalDuration": "5 yrs",
+   "description": "33 Outlets , 600 Chefs and a Boss who changed my Life",
+   "company": {
+    "url": "https://www.linkedin.com/company/8237/",
+    "name": "Jumeirah Group / Jumeirah Hotels & Resorts"
+   }
+  },
+  {
+   "title": "Executive Chef",
+   "locationName": "",
+   "timePeriod": {
+    "startDate": {
+     "month": 4,
+     "year": 1991
+    },
+    "endDate": {
+     "month": 6,
+     "year": 2004
+    }
+   },
+   "totalDuration": "13 yrs 3 mos",
+   "description": "",
+   "company": {
+    "url": "https://www.linkedin.com/company/17976/",
+    "name": "Oberoi Hotels & Resorts"
+   }
+  }
+ ],
+ "educations": [
+  {
+   "schoolUrl": "https://www.linkedin.com/company/15251399/",
+   "schoolName": "Oberoi School Of Hotel Management",
+   "degreeName": "Hospitality ",
+   "fieldOfStudy": "Hospitality ",
+   "timePeriod": {}
+  },
+  {
+   "schoolUrl": "",
+   "schoolName": "Oberoi Centre for Learning and Development",
+   "degreeName": "",
+   "fieldOfStudy": "",
+   "timePeriod": {
+    "startDate": {
+     "month": 6,
+     "year": 1991
+    },
+    "endDate": {
+     "month": 4,
+     "year": 1993
+    }
+   }
+  }
+ ],
+ "skills": [
+  {
+   "name": "Public Speaking",
+   "endorsements": 8,
+   "experiences": ""
+  },
+  {
+   "name": "Business Ownership",
+   "endorsements": 7,
+   "experiences": ""
+  },
+  {
+   "name": "New Business Development",
+   "endorsements": 5,
+   "experiences": ""
+  },
+  {
+   "name": "Executive Search",
+   "endorsements": 3,
+   "experiences": ""
+  },
+  {
+   "name": "Board of Directors",
+   "endorsements": 8,
+   "experiences": ""
+  },
+  {
+   "name": "Recruiting",
+   "endorsements": 10,
+   "experiences": ""
+  },
+  {
+   "name": "Internet Recruiting",
+   "endorsements": 2,
+   "experiences": ""
+  },
+  {
+   "name": "Contract Recruitment",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Technical Recruiting",
+   "endorsements": 2,
+   "experiences": ""
+  },
+  {
+   "name": "IT Recruitment",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Talent Management",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Full-life Cycle Recruiting",
+   "endorsements": 3,
+   "experiences": ""
+  },
+  {
+   "name": "International Recruitment",
+   "endorsements": 10,
+   "experiences": ""
+  },
+  {
+   "name": "E-Recruitment",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Sales Recruitment",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Business Ownership",
+   "endorsements": 7,
+   "experiences": ""
+  },
+  {
+   "name": "New Business Development",
+   "endorsements": 5,
+   "experiences": ""
+  },
+  {
+   "name": "Executive Search",
+   "endorsements": 3,
+   "experiences": ""
+  },
+  {
+   "name": "Board of Directors",
+   "endorsements": 8,
+   "experiences": ""
+  },
+  {
+   "name": "Recruiting",
+   "endorsements": 10,
+   "experiences": ""
+  },
+  {
+   "name": "Internet Recruiting",
+   "endorsements": 2,
+   "experiences": ""
+  },
+  {
+   "name": "Contract Recruitment",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Technical Recruiting",
+   "endorsements": 2,
+   "experiences": ""
+  },
+  {
+   "name": "IT Recruitment",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Talent Management",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Full-life Cycle Recruiting",
+   "endorsements": 3,
+   "experiences": ""
+  },
+  {
+   "name": "International Recruitment",
+   "endorsements": 10,
+   "experiences": ""
+  },
+  {
+   "name": "E-Recruitment",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Sales Recruitment",
+   "endorsements": 0,
+   "experiences": ""
+  },
+  {
+   "name": "Public Speaking",
+   "endorsements": 8,
+   "experiences": ""
+  }
+ ],
+ "certifications": [
+  {
+   "name": "Associate Professional in Human Resources (aPHR)",
+   "authority": "Cornell University",
+   "timePeriod": {},
+   "issueDate": null,
+   "issuer": "Cornell University"
+  }
+ ],
+ "languages": [],
+ "courses": [],
+ "honors": [],
+ "projects": [],
+ "publications": [],
+ "patents": [],
+ "testScores": [],
+ "organizations": [],
+ "volunteerExperiences": [],
+ "volunteerCauses": [],
+ "creator": true,
+ "creatorInfo": {
+  "hashTags": [],
+  "website": null
+ },
+ "influencer": false,
+ "premium": true,
+ "isVerified": true,
+ "verificationBadge": "SYS_ICN_VERIFIED_MEDIUM",
+ "availablePremiumFeatures": [
+  "PROFILE_CUSTOM_CTA",
+  "FEATURED_PROFILE_SECTION",
+  "COVER_PHOTO_CAROUSEL"
+ ],
+ "pronoun": null,
+ "birthDate": null,
+ "pronunciationUrl": "",
+ "connectionType": "OUT_OF_NETWORK",
+ "mutualConnections": [],
+ "created": 1639738609840
+}
