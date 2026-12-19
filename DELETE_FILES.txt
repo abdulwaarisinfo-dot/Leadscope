@@ -1,1 +1,3 @@
-Nothing to delete in this version.
+Delete these only if they exist in your Leadscope repo (they came from the design kit and do not belong here):
+frontend/src/lib/cn.ts
+frontend/src/app/layout.example.tsx
