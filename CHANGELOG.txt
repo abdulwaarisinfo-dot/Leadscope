@@ -1,3 +1,15 @@
+0.9.16 (includes everything from 0.9.15 down to 0.9.11, so it can be uploaded on its own)
+- Add many leads without waiting. The backend already analyzed in the background; what blocked you was the screen: the Add window closed and the lead drawer opened over everything. Now:
+  1. The Add window stays open after "Add lead", the link box is cleared and focused, so the next link can be pasted at once. Enter adds, Shift+Enter makes a new line.
+  2. Paste many links at once (one per line, or separated by spaces or commas). Repeats are dropped, up to 30 per paste. They are added one after another.
+  3. "Added just now" list under the box: every link gets a row that shows what is really happening, from the lead's real status: Adding, Reading the LinkedIn profile, Writing the analysis, then Ready with fit score, role and company and an Open button. A thin bar shows "N of M ready". Duplicates say "Already in your list" with Open it. Failures show the reason with Try again.
+  4. Motion: rows rise in, a moving line runs under rows that are working, a spinner turns into a green check with a small pop when ready. All of it stops for people who set "reduce motion".
+  5. Closing the window never stops anything. A message says how many are still being analyzed, and the Leads table shows them as before.
+  6. The drawer no longer opens by itself after adding. Open is a button on the row.
+  7. Profile text, company website and email are for adding ONE person (the section is renamed "One person with more details").
+- Files: frontend/src/components/leads/AddLeadModal.tsx and frontend/tailwind.config.ts (two new animations: sweep, pop). No backend change.
+- Not changed: how many analyses run at the same time (2), daily limits, scoring, prompts, accounts.
+
 0.9.15 (includes 0.9.14, 0.9.13, 0.9.12 and 0.9.11 files, so it can be uploaded on its own)
 - Buttons are text only now, in the whole app. The icon on a button is never drawn (Button component, Copy button, "More" menu, Open, Open sent invitations, Upload Connections file, Copy note and open LinkedIn). Loading spinners stay. Icons that are not on buttons (page headings, the From LinkedIn card) are unchanged.
 - Lead drawer analysis area redesigned, same content, nothing removed:
