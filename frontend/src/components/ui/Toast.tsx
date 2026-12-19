@@ -3,7 +3,7 @@
 import { AlertCircle, CheckCircle2 } from "lucide-react";
 import { createContext, useCallback, useContext, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { cn } from "@/lib/format";
+import { cn } from "@/lib/cn";
 
 interface ToastItem {
   id: number;
