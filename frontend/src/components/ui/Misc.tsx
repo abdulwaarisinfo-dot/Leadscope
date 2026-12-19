@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import { useState } from "react";
 import type { ReactNode } from "react";
 import { cn, fitTone, STAGES } from "@/lib/format";
@@ -65,7 +65,6 @@ export function CopyButton({ text, label = "Copy", className }: { text: string; 
   };
   return (
     <button type="button" onClick={copy} disabled={!text} className={cn("inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-xs font-medium transition", done ? "bg-emerald-50 text-emerald-700" : "text-ink2 hover:bg-sunken hover:text-ink", "disabled:opacity-40", className)}>
-      {done ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
       {done ? "Copied" : label}
     </button>
   );
