@@ -25,8 +25,10 @@ ITEM = {
 class FakeApify:
     """Plays Apify's API. `items` is what the dataset returns; `status` is the run's final status."""
 
-    def __init__(self, items=None, status="SUCCEEDED", polls_running=1, fail_at=None, fail_code=0, fail_json=None):
+    def __init__(self, items=None, status="SUCCEEDED", polls_running=1, fail_at=None, fail_code=0, fail_json=None, sequence=None):
         self.items, self.status, self.polls_running = [ITEM] if items is None else items, status, polls_running
+        self.sequence = sequence  # optional: the dataset of the 1st run, of the 2nd run, ...
+        self.item_params = []
         self.fail_at, self.fail_code, self.fail_json = fail_at, fail_code, fail_json
         self.calls, self.inputs, self.headers, self.aborted, self._polls = [], [], [], False, 0
 
@@ -40,16 +42,27 @@ class FakeApify:
             return httpx.Response(self.fail_code, json=self.fail_json or {"error": {"message": "secret-detail"}})
         if request.method == "POST" and path.endswith("/runs"):
             self.inputs.append(json.loads(request.content))
-            return httpx.Response(201, json={"data": {"id": "run1", "status": "READY", "defaultDatasetId": "ds1"}})
+            n = len(self.inputs)
+            self._polls = 0
+            return httpx.Response(201, json={"data": {"id": f"run{n}", "status": "READY", "defaultDatasetId": f"ds{n}"}})
         if request.method == "POST" and path.endswith("/abort"):
             self.aborted = True
             return httpx.Response(200, json={"data": {}})
-        if path.endswith("/actor-runs/run1"):
+        if "/actor-runs/run" in path:
+            n = path.rsplit("run", 1)[1]
             self._polls += 1
             st = "RUNNING" if self._polls <= self.polls_running else self.status
-            return httpx.Response(200, json={"data": {"id": "run1", "status": st, "defaultDatasetId": "ds1"}})
+            return httpx.Response(200, json={"data": {"id": f"run{n}", "status": st, "defaultDatasetId": f"ds{n}"}})
         if path.endswith("/items"):
-            return httpx.Response(200, json=self.items)
+            self.item_params.append(dict(request.url.params))
+            n = int(path.split("/ds")[1].split("/")[0])
+            rows = self.sequence[min(n, len(self.sequence)) - 1] if self.sequence else self.items
+            if request.url.params.get("limit"):  # Apify applies limit first ...
+                rows = rows[: int(request.url.params["limit"])]
+            if request.url.params.get("clean") in ("true", "1"):  # ... then clean drops "#" fields and then empty items
+                rows = [{k: v for k, v in r.items() if not str(k).startswith("#")} for r in rows if isinstance(r, dict)]
+                rows = [r for r in rows if r]
+            return httpx.Response(200, json=rows)
         return httpx.Response(404, json={})
 
 
@@ -167,8 +180,9 @@ def test_current_job_comes_from_the_first_position_when_not_given_directly(env, 
 
 def test_empty_dataset_and_error_items(env, monkeypatch):
     serve(monkeypatch, FakeApify(items=[]))
-    with pytest.raises(apify.ApifyError, match="returned no data"):
+    with pytest.raises(apify.ApifyError, match="returned no result for this profile") as e:
         apify.fetch_profile(env, URL)
+    assert "run1" in str(e.value) and "SECRET" not in str(e.value)
     serve(monkeypatch, FakeApify(items=[{"error": "Profile not found"}]))
     with pytest.raises(apify.ApifyError, match="no readable details"):
         apify.fetch_profile(env, URL)
@@ -395,3 +409,71 @@ def test_an_unexpected_crash_in_a_read_becomes_a_message_not_a_500(client, env, 
     assert other.get("/api/settings").json()["linkedin_reads_used"] == 0
     r = other.post("/api/profile/analyze", json={"linkedin_url": URL, "description": "I run a small studio."})
     assert r.status_code == 200 and any("not read" in n for n in r.json()["notes"])
+
+
+# ---------- empty results: no clean=true, retries, diagnostics, never cached ----------
+
+ROW = {"firstName": "Talha", "lastName": "Bhatti", "headline": "Founder", "summary": "About me", "followerCount": 900}
+
+
+def test_the_dataset_is_read_without_clean_so_an_error_row_is_not_dropped(env, monkeypatch):
+    fake = serve(monkeypatch, FakeApify(items=[ROW]))
+    apify.fetch_profile(env, URL)
+    assert all("clean" not in p for p in fake.item_params)
+
+
+def test_a_hidden_field_only_row_is_seen_not_dropped_and_then_retried(env, monkeypatch):
+    monkeypatch.setattr(env, "apify_input_key", "urls")
+    err = {"#error": True, "#debug": {"url": "x"}}
+    fake = serve(monkeypatch, FakeApify(sequence=[[err], [err], [err]]))
+    diag = []
+    with pytest.raises(apify.ApifyError, match=r"no result for this profile \(Apify run run1, run2, run3\)"):
+        apify.fetch_profile(env, URL + "/?utm=1", diag)
+    assert len(fake.inputs) == 3
+    assert [i["urls"][0]["url"] for i in fake.inputs] == [URL, URL + "/?utm=1", URL + "/"]  # canonical, as typed, trailing slash
+    assert diag[0].startswith("Apify run run1: status SUCCEEDED, 1 item(s)") and "#debug, #error" in diag[0]
+    assert "x" not in diag[0].split("fields:")[1]  # names only, no values
+
+
+def test_the_old_clean_read_would_have_hidden_that_item(env, monkeypatch):
+    err = {"#error": True}
+    fake = serve(monkeypatch, FakeApify(items=[err]))
+    c = httpx.Client(transport=httpx.MockTransport(fake), base_url="https://api.apify.com")
+    c.post("/v2/acts/x~y/runs", json={})
+    assert c.get("/v2/datasets/ds1/items", params={"clean": "true", "limit": 1}).json() == []  # what we used to see
+    assert c.get("/v2/datasets/ds1/items", params={"limit": 1}).json() == [err]  # what the dataset really holds
+
+
+def test_empty_first_run_then_trailing_slash_or_typed_link_works(env, monkeypatch):
+    monkeypatch.setattr(env, "apify_input_key", "urls")
+    fake = serve(monkeypatch, FakeApify(sequence=[[], [ROW]]))
+    d = apify.fetch_profile(env, "http://linkedin.com/in/talhabhatti?x=1")
+    assert d.full_name == "Talha Bhatti" and len(fake.inputs) == 2
+    assert fake.inputs[1]["urls"][0]["url"] == "http://linkedin.com/in/talhabhatti?x=1"  # the link as typed
+    fake = serve(monkeypatch, FakeApify(sequence=[[], [], [ROW]]))
+    assert apify.fetch_profile(env, "https://linkedin.com/in/talhabhatti").full_name == "Talha Bhatti"
+    assert [i["urls"][0]["url"] for i in fake.inputs] == ["https://www.linkedin.com/in/talhabhatti", "https://linkedin.com/in/talhabhatti", "https://www.linkedin.com/in/talhabhatti/"]
+
+
+def test_first_dict_item_is_used_even_if_not_first_in_the_list(env, monkeypatch):
+    serve(monkeypatch, FakeApify(items=["junk", ROW]))
+    assert apify.fetch_profile(env, URL).full_name == "Talha Bhatti"
+
+
+def test_empty_result_is_not_cached_not_charged_and_owner_gets_a_diagnostic_line(client, env, monkeypatch):
+    from .conftest import make_client
+    serve(monkeypatch, FakeApify(items=[]))
+    other = make_client("someone@example.com")
+    lead = add(other, linkedin_url=URL)
+    assert other.get("/api/settings").json()["linkedin_reads_used"] == 0
+    assert any("no result for this profile (Apify run run1, run2" in a["note"] for a in lead["activities"])
+    assert not any(a["kind"] == "profile_fetch_diag" for a in lead["activities"])  # not for ordinary accounts
+    # nothing was cached: the next try calls Apify again, and a good answer is then read and charged
+    fake = serve(monkeypatch, FakeApify(items=[ROW]))
+    again = add(other, linkedin_url="https://www.linkedin.com/in/another-one")
+    assert len(fake.inputs) == 1 and other.get("/api/settings").json()["linkedin_reads_used"] == 1
+    # the owner sees run id, status, item count and field names
+    serve(monkeypatch, FakeApify(items=[]))
+    owner_lead = add(client, linkedin_url="https://www.linkedin.com/in/owner-try")
+    diag = [a["note"] for a in owner_lead["activities"] if a["kind"] == "profile_fetch_diag"]
+    assert len(diag) == 2 and diag[0] == "Apify run run1: status SUCCEEDED, 0 item(s), first item fields: none"
