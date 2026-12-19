@@ -99,6 +99,7 @@ def test_full_analysis_path_never_crashes_for_owner_or_normal_account_with_valid
     from app.config import get_settings
     from .test_api import SCORECARD, _icp_profile
     monkeypatch.setattr(get_settings(), "openai_api_key", "sk-server")
+    monkeypatch.setattr("app.services.analysis.generate_text", lambda *a, **k: "yes")  # the meaning check agrees
     other = make_client("normal@example.com")
     valid = "Building BlueCorgi, the largest hub for productivity digital tools"  # really in the profile text
     invalid = "we sell custom AI development to clients"  # not in it
