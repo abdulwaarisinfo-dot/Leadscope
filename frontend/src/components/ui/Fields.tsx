@@ -3,7 +3,7 @@
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import type { InputHTMLAttributes, KeyboardEvent, ReactNode, TextareaHTMLAttributes } from "react";
-import { cn } from "@/lib/cn";
+import { cn } from "@/lib/format";
 
 const base =
   "w-full rounded-lg border border-line2 bg-surface px-3 text-base text-ink placeholder:text-ink3 transition focus:border-accent focus:outline-none focus:ring-2 focus:ring-accent/20 disabled:bg-sunken disabled:text-ink3";
