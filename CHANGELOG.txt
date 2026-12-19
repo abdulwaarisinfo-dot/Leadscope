@@ -1,3 +1,11 @@
+0.9.6
+- LinkedIn reading: the dataset is now read without clean=true. That option makes Apify drop hidden "#" fields and then any item left empty, so an Actor's own error row (for example {"#error": true, "#debug": ...}) disappeared and the app reported "no data / may be private". The first item that is a dict is used, from up to 10 items.
+- If a run SUCCEEDS but gives nothing usable, the Actor is run again with the link as typed and then with a trailing slash (up to 3 runs in all) before giving up. A failed or empty read is still not charged against the daily limit and never cached.
+- The failure message now says "The scraper returned no result for this profile (Apify run <ids>)" so the run can be opened in the Apify console. The token is never shown. A failed run also names its run id and status.
+- Owner account only: the lead's Activity gets one line per run with run id, status, item count and the first item's field names (names only, never values).
+- Mocked tests: empty dataset, hidden-field-only row (the old clean read dropped it), retries in order (canonical, as typed, trailing slash), empty result not cached or charged, owner-only diagnostic. Not run against the real Actor.
+- Note: each failed read can now cost up to 3 Apify runs (about 3 x $0.005) and failed reads are not counted against LINKEDIN_READS_PER_DAY.
+
 0.9.5
 - Onboarding no longer adds the warning-style notes "Your LinkedIn profile was read." and "...read through Apollo." The "Read: LinkedIn profile" check-mark line already says it. Notes now appear only when the link could not be read.
 
