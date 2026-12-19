@@ -115,6 +115,12 @@ export interface FullProfile {
   other: { key: string; label: string; items: string[] }[];
 }
 
+export interface ConnectionsResult {
+  marked_accepted: number;
+  already_connected: number;
+  in_file: number;
+}
+
 export interface LinkedInData {
   headline: string;
   about: string;
