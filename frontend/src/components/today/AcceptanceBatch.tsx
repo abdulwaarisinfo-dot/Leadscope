@@ -1,6 +1,5 @@
 "use client";
 
-import { ExternalLink, FileUp } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Misc";
@@ -58,7 +57,7 @@ export function AcceptanceBatch({ leads, onOpen }: { leads: Lead[]; onOpen: (id:
           <p className="mt-0.5 text-sm text-ink2">One quick pass: open your sent invitations, then tap who has accepted. Anyone no longer listed there has most likely accepted.</p>
         </div>
         <a href={SENT_PAGE} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3 text-sm font-medium text-white transition hover:bg-ink/90">
-          Open sent invitations <ExternalLink className="h-3.5 w-3.5" aria-hidden />
+          Open sent invitations
         </a>
       </div>
 
@@ -85,7 +84,7 @@ export function AcceptanceBatch({ leads, onOpen }: { leads: Lead[]; onOpen: (id:
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink3">
         <span>Skip the tapping: upload your LinkedIn Connections file and matches are marked for you. LinkedIn: Settings, Data privacy, Get a copy of your data, Connections.</span>
         <input ref={file} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
-        <Button size="sm" variant="secondary" loading={busy === "file"} disabled={!!busy} icon={<FileUp className="h-3.5 w-3.5" />} onClick={() => file.current?.click()}>
+        <Button size="sm" variant="secondary" loading={busy === "file"} disabled={!!busy} onClick={() => file.current?.click()}>
           Upload Connections file
         </Button>
       </div>
