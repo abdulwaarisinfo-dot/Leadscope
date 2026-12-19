@@ -7,8 +7,8 @@ from fastapi.responses import StreamingResponse
 from ..scope import user_db
 from ..models import Lead
 from ..store import Db
-from ..schemas import ActionIn, FitFeedbackIn, ImportResult, LeadCreate, LeadDetail, LeadOut, LeadPatch
-from ..services import pipeline
+from ..schemas import ActionIn, ConnectionsResult, FitFeedbackIn, ImportResult, LeadCreate, LeadDetail, LeadOut, LeadPatch
+from ..services import connections, pipeline
 from ..services.analysis import canonical_linkedin, enrich_lead, submit_analysis
 from ..services.apollo import ApolloError
 from ..services.csv_import import parse_csv
@@ -135,6 +135,18 @@ async def import_csv(
         for lead_id in created:
             submit_analysis(lead_id)
     return ImportResult(created=len(created), skipped_duplicates=dups, skipped_empty=empty, errors=problems)
+
+
+@router.post("/connections", response_model=ConnectionsResult)
+async def import_connections(file: UploadFile = File(...), db: Db = Depends(user_db)):
+    """Mark waiting LinkedIn requests as accepted from the person's own Connections export. No LinkedIn login is involved."""
+    raw = await file.read(10_000_000 + 1)
+    if len(raw) > 10_000_000:
+        raise HTTPException(413, "That file is too large (over 10 MB).")
+    try:
+        return connections.apply_connections(db, effective(db), raw.decode("utf-8", errors="replace"))
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
 
 
 @router.post("/analyze-pending")
