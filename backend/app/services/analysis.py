@@ -161,7 +161,9 @@ def _maybe_fetch_profile(db: Db, lead: Lead) -> str:
     diag: list[str] = []
     data, why, reused = _read_linkedin(db, lead.linkedin_url, diag)
     owner = db.get_user(lead.user_id)
-    if diag and owner and owner.is_admin:  # field names and run ids for the owner to debug with; never shown to other accounts
+    if owner and owner.is_admin:  # run ids, field names and counts for the owner to debug with; never shown to other accounts
+        if data is not None:
+            diag.append(f"Read into the analysis ({len(data.to_text())} characters): {data.sections()}")
         for line in diag:
             db.log(lead, "profile_fetch_diag", line)
     if data is None:
@@ -239,11 +241,35 @@ def calibration_examples(db: Db, lead: Lead, limit: int = 8) -> list[str]:
     return out
 
 
+def _norm(text: str) -> str:
+    """Lower-case, curly quotes straightened, all whitespace collapsed to single spaces."""
+    t = (text or "").replace("\u2018", "'").replace("\u2019", "'").replace("\u201c", '"').replace("\u201d", '"')
+    return re.sub(r"\s+", " ", t).strip().lower()
+
+
+def _quoted(evidence: str, *texts: str) -> bool:
+    """True only if the quote is short (under 20 words) and occurs exactly (ignoring case and spacing) in the text the AI was given."""
+    quote = _norm(evidence)
+    if not quote or len(quote.split()) >= 20:
+        return False
+    return quote in _norm(" ".join(t or "" for t in texts))
+
+
+def check_peer(result: Analysis, lead: Lead, site_text: str = "") -> None:
+    """A peer verdict (it caps the score at 30 and turns off the pitch) needs a short quote copied from what the AI was given
+    (the profile text it could read, the title, the company or the website text). Without it the verdict becomes "buyer"."""
+    if result.prospect_type != "peer":
+        return
+    if not _quoted(result.peer_evidence, (lead.profile_text or "")[:7000], lead.job_title, lead.company_name, site_text):
+        result.prospect_type = "buyer"
+        result.peer_evidence = ""
+
+
 def apply_scoring(result: Analysis, profile: BusinessProfile) -> None:
     """Replace the model's guessed score with the one computed from its graded criteria."""
     from . import scoring
 
-    computed = scoring.compute([c.model_dump() for c in result.scorecard], profile.icp or {}, result.disqualifier_hit, result.prospect_type)
+    computed = scoring.compute([c.model_dump() for c in result.scorecard], profile.icp or {}, result.disqualifier_hit, result.prospect_type, result.peer_evidence)
     if computed is None:
         return  # no scorecard (demo or an old-style answer): keep the model's own score
     result.fit_score = computed["score"]
@@ -309,6 +335,7 @@ def run_analysis(lead_id: int) -> None:
                     Analysis,
                 )
                 result.demo = False
+                check_peer(result, lead, site.text if site else "")
                 apply_scoring(result, profile)
             else:
                 result = Analysis.model_validate(demo.demo_analysis(profile, lead, site))
