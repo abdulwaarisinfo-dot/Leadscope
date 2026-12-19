@@ -400,6 +400,7 @@ class LeadDetail(LeadOut):
 class ActionIn(BaseModel):
     action: Literal[
         "invite_sent",
+        "undo_invite",
         "accepted",
         "email_sent",
         "message_sent",
@@ -416,6 +417,12 @@ class ActionIn(BaseModel):
 class FitFeedbackIn(BaseModel):
     verdict: Literal["high", "right", "low", ""]
     note: str = Field(default="", max_length=600)
+
+
+class ConnectionsResult(BaseModel):
+    marked_accepted: int
+    already_connected: int
+    in_file: int
 
 
 class ImportResult(BaseModel):
