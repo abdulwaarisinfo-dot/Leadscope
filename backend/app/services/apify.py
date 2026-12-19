@@ -56,6 +56,12 @@ class ProfileData:
     skills: list[str] = field(default_factory=list)
     certifications: list[str] = field(default_factory=list)
     languages: list[str] = field(default_factory=list)
+    honors: list[str] = field(default_factory=list)
+    volunteering: list[str] = field(default_factory=list)
+    organizations: list[str] = field(default_factory=list)
+    projects: list[str] = field(default_factory=list)
+    followers: str = ""
+    connections: str = ""
     company_linkedin_url: str = ""
     company_website: str = ""
     profile_picture_url: str = ""
@@ -86,12 +92,28 @@ class ProfileData:
             lines.append(f"Location: {place}")
         if self.about:
             lines.append(f"About: {self.about}")
-        for label, items in (("Experience", self.experience), ("Education", self.education), ("Skills", self.skills), ("Certifications", self.certifications), ("Languages", self.languages)):
+        counts = ", ".join(x for x in (self.followers and f"{self.followers} followers", self.connections and f"{self.connections} connections") if x)
+        if counts:
+            lines.append(f"Audience: {counts}")
+        for label, items, n in (
+            ("Experience", self.experience, 15), ("Education", self.education, 8), ("Skills", self.skills, 25), ("Certifications", self.certifications, 8),
+            ("Languages", self.languages, 8), ("Honors and awards", self.honors, 6), ("Volunteering", self.volunteering, 6),
+            ("Organizations", self.organizations, 6), ("Projects", self.projects, 6),
+        ):
             if items:
-                lines.append(f"{label}: " + "; ".join(items[:12]))
+                lines.append(f"{label}: " + "; ".join(items[:n]))
         if self.company_linkedin_url:
             lines.append(f"Company LinkedIn: {self.company_linkedin_url}")
-        return "\n".join(x for x in lines if x.strip())
+        return "\n".join(x for x in lines if x.strip())[:6500]  # the analysis prompt reads the first 7000 characters
+
+    def sections(self) -> str:
+        """Which parts were found, with counts: for the owner's diagnostic line. No values."""
+        parts = [("headline", bool(self.headline)), ("location", bool(self.location)), ("about", bool(self.about)), ("followers", bool(self.followers))]
+        out = [k for k, ok in parts if ok]
+        for k in ("experience", "education", "skills", "certifications", "languages", "honors", "volunteering", "organizations", "projects"):
+            n = len(getattr(self, k))
+            out.append(f"{k} {n}" if n else f"{k} none")
+        return ", ".join(out)
 
 
 def valid_profile_url(url: str) -> str:
@@ -293,7 +315,7 @@ def _span(item: dict) -> str:
     return start and f"{start} to present" or ""
 
 
-def _lines(v: Any, *name_keys: str, limit: int = 20) -> list[str]:
+def _lines(v: Any, *name_keys: str, limit: int = 20, desc: int = 0) -> list[str]:
     """Turn a list of strings or dicts into short readable lines. Anything odd is skipped, never guessed."""
     if isinstance(v, str):
         v = [v]
@@ -311,6 +333,9 @@ def _lines(v: Any, *name_keys: str, limit: int = 20) -> list[str]:
                     parts.append(val)
             span = _span(item)
             line = ", ".join(p for p in parts if p) + (f" ({span})" if span and parts[0] else "")
+            note = _s(_first(item, "description", "summary", "about"))[:desc] if desc else ""
+            if note and line:
+                line += f": {note}"
         else:
             line = ""
         if line and line not in out:
@@ -407,11 +432,17 @@ def normalize(item: dict, url: str = "") -> ProfileData:
         profile_url=valid_profile_url(_s(_first(item, "linkedinUrl", "input_url", "profileUrl", "profile_url", "url", "inputUrl", "linkedin_url"))) or url,
         public_identifier=_s(_first(item, "publicIdentifier", "public_identifier", "identifier", "username", "vanityName")),
         about=_s(_first(item, "about", "summary", "bio", "description")),
-        experience=_lines(positions, "title", "position", "role"),
+        experience=_lines(positions, "title", "position", "role", limit=15, desc=240),
         education=_lines(_first(item, "education", "educations", "schools"), "schoolName", "school", "name", "institution"),
         skills=_lines(_first(item, "skills", "skillsList"), "name", "skill", "title", limit=30),
         certifications=_lines(_first(item, "certifications", "certificates", "licenses"), "name", "title", "certificate"),
         languages=_lines(_first(item, "languages", "languageList"), "name", "language"),
+        honors=_lines(_first(item, "honors", "honorsAndAwards", "awards"), "title", "name", limit=8),
+        volunteering=_lines(_first(item, "volunteerExperiences", "volunteering", "volunteer"), "role", "title", "companyName", "organization", limit=8),
+        organizations=_lines(_first(item, "organizations"), "name", "organizationName", limit=8),
+        projects=_lines(_first(item, "projects"), "title", "name", limit=8),
+        followers=_s(_first(item, "followerCount", "followersCount", "followers")),
+        connections=_s(_first(item, "connectionsCount", "connectionCount", "connections")),
         company_website=_s(company_obj.get("website") or company_obj.get("domain")),
         company_linkedin_url=_s(_first(item, "companyLinkedinUrl", "companyLinkedInUrl", "company_linkedin_url", "companyUrl", "companyLink")) or _s(company_obj.get("url") or company_obj.get("linkedinUrl")),
         profile_picture_url=_s(pic),
