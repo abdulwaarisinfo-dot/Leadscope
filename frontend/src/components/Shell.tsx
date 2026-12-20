@@ -9,6 +9,7 @@ import { api } from "@/lib/api";
 import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/format";
 import { useProfile, useQueue, useSettings } from "@/lib/hooks";
+import { AcceptanceWatch } from "./AcceptanceWatch";
 import { useAuthGate } from "./AuthGate";
 import { Spinner } from "./ui/Misc";
 
@@ -90,6 +91,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
+      <AcceptanceWatch />
       <main className="pb-20 md:ml-56 md:pb-0">{children}</main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 backdrop-blur md:hidden" aria-label="Main">
