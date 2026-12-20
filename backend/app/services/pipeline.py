@@ -8,6 +8,7 @@ Flow (matches the product's user flow):
   no email         -> LinkedIn request -> wait -> accepted -> LinkedIn message -> follow-ups
 """
 
+import re
 from datetime import datetime, timedelta
 
 from ..models import Lead, utcnow
@@ -204,6 +205,10 @@ def more_actions_for(lead: Lead) -> list[ActionButton]:
     return [b for b in out if b.action not in shown]
 
 
+# Older saved messages may say "I reached out via email" when no email exists. This only warns; it never edits the text.
+EARLIER_EMAIL_RE = re.compile(r"\b(reached out|wrote to you|emailed you|sent you an email|my (?:previous|last|earlier) (?:email|message))\b|\bvia email\b", re.I)
+
+
 def drafts_for(lead: Lead) -> list[Draft]:
     """The text to send for the current next action."""
     a = (lead.analysis or {}) if lead.analysis_status == "done" else {}
@@ -222,7 +227,10 @@ def drafts_for(lead: Lead) -> list[Draft]:
         note = ""
         if lead.accepted_at and (utcnow() - _naive(lead.accepted_at)).total_seconds() < 3 * 3600:
             note = "They accepted a moment ago. Wait a few hours, or until tomorrow, before sending this. Two messages minutes apart look automated."
-        return [Draft(key="message", title="LinkedIn message", body=a.get("linkedin_message") or first.get("body", ""), note=note)]
+        body = a.get("linkedin_message") or first.get("body", "")
+        if not lead.email_sent_at and EARLIER_EMAIL_RE.search(body):
+            note = (note + " " if note else "") + "This text mentions an earlier email, but you have not emailed them. Edit that part, or run the analysis again, before sending."
+        return [Draft(key="message", title="LinkedIn message", body=body, note=note)]
     if lead.next_action == "follow_up":
         fus = a.get("follow_ups") or []
         i = lead.followups_sent
