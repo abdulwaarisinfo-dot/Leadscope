@@ -1,6 +1,7 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { markChecked, remindersOn, setRemindersOn } from "@/lib/waiting";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Misc";
 import { useToast } from "@/components/ui/Toast";
@@ -17,11 +18,32 @@ export function AcceptanceBatch({ leads, onOpen }: { leads: Lead[]; onOpen: (id:
   const [busy, setBusy] = useState("");
   const file = useRef<HTMLInputElement>(null);
 
-  const mark = async (l: Lead, action: "accepted" | "snooze") => {
-    setBusy(`${l.id}:${action}`);
+  // Read after the page loads, so the server and browser render the same first frame.
+  const [remind, setRemind] = useState(true);
+  const [perm, setPerm] = useState<string>("unsupported");
+  useEffect(() => {
+    setRemind(remindersOn());
+    setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
+  }, []);
+
+  const turnOnAlerts = async () => {
     try {
-      const updated = await api.post<LeadDetail>(`/leads/${l.id}/actions`, action === "snooze" ? { action, days: 3 } : { action });
-      toast.success(`${displayName(l).split(" ")[0]}: ${updated.activities[0]?.note ?? "updated"}`);
+      setPerm(await Notification.requestPermission());
+    } catch {
+      setPerm("denied");
+    }
+  };
+
+  const stillWaiting = (l: Lead) => {
+    markChecked([l.id]);
+    toast.success(remind ? `${displayName(l).split(" ")[0]} is still waiting. We will remind you again.` : `${displayName(l).split(" ")[0]} is still waiting.`);
+  };
+
+  const mark = async (l: Lead) => {
+    setBusy(`${l.id}:accepted`);
+    try {
+      await api.post<LeadDetail>(`/leads/${l.id}/actions`, { action: "accepted" });
+      toast.success(`${displayName(l).split(" ")[0]} accepted. Your first message is ready.`, { label: "Open message", run: () => onOpen(l.id) });
       await refreshLeadViews();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Something went wrong.");
@@ -71,15 +93,30 @@ export function AcceptanceBatch({ leads, onOpen }: { leads: Lead[]; onOpen: (id:
                 {[l.company_name, l.invite_sent_at ? `request sent ${relativeDay(l.invite_sent_at).toLowerCase()}` : ""].filter(Boolean).join(" · ")}
               </span>
             </button>
-            <Button size="sm" variant="primary" loading={busy === `${l.id}:accepted`} disabled={!!busy} onClick={() => mark(l, "accepted")}>
+            <Button size="sm" variant="primary" loading={busy === `${l.id}:accepted`} disabled={!!busy} onClick={() => mark(l)}>
               Accepted
             </Button>
-            <Button size="sm" variant="secondary" loading={busy === `${l.id}:snooze`} disabled={!!busy} onClick={() => mark(l, "snooze")}>
+            <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => stillWaiting(l)}>
               Not yet
             </Button>
           </li>
         ))}
       </ul>
+
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2.5 ring-1 ring-inset ring-line">
+        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
+          <input type="checkbox" checked={remind} onChange={(e) => { setRemind(e.target.checked); setRemindersOn(e.target.checked); }} className="h-4 w-4 rounded border-line2" />
+          Remind me to check (every 30 minutes the first day, then every 4 hours)
+        </label>
+        {remind && perm === "default" && (
+          <Button size="sm" variant="secondary" onClick={turnOnAlerts}>
+            Show reminders on my desktop
+          </Button>
+        )}
+        {remind && perm === "denied" && <span className="text-xs text-ink3">Desktop alerts are blocked in your browser settings.</span>}
+        {remind && perm === "granted" && <span className="text-xs text-ink3">Desktop alerts are on.</span>}
+      </div>
+      <p className="mt-1.5 text-xs text-ink3">Reminders only appear while Leadscope is open in a browser tab. Leadscope cannot see LinkedIn, so it asks and you tell it.</p>
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink3">
         <span>Skip the tapping: upload your LinkedIn Connections file and matches are marked for you. LinkedIn: Settings, Data privacy, Get a copy of your data, Connections.</span>
