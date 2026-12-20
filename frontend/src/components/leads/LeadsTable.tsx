@@ -1,169 +1,103 @@
 "use client";
 
-import { AlertCircle, ExternalLink, Search } from "lucide-react";
-import { useState } from "react";
-import type { KeyboardEvent, ReactNode } from "react";
-import { Button } from "@/components/ui/Button";
-import { Avatar, FitMeter, Skeleton, Spinner, StagePill } from "@/components/ui/Misc";
-import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/api";
-import { cn, displayName, domainOf, dueTone, relativeDay } from "@/lib/format";
-import { refreshLeadViews } from "@/lib/hooks";
+import { AlertCircle } from "lucide-react";
+import type { KeyboardEvent } from "react";
+import { Avatar, Skeleton, StagePill } from "@/components/ui/Misc";
+import { cn, displayName, domainOf, dueTone, fitTone, relativeDay } from "@/lib/format";
 import type { Lead } from "@/lib/types";
+import { isWaiting } from "@/lib/waiting";
 
-const COLS = [
-  { key: "lead", label: "Lead", w: 250, sticky: true },
-  { key: "company", label: "Company", w: 190 },
-  { key: "fit", label: "Fit", w: 130 },
-  { key: "email", label: "Email", w: 220 },
-  { key: "linkedin", label: "LinkedIn", w: 90 },
-  { key: "why", label: "Why they fit", w: 300 },
-  { key: "reach", label: "How to reach out", w: 300 },
-  { key: "offer", label: "What to offer", w: 280 },
-  { key: "stage", label: "Stage", w: 120 },
-  { key: "next", label: "Next step", w: 190 },
-];
-const TOTAL = COLS.reduce((n, c) => n + c.w, 0);
+// One clean row per lead: who, where they work, how good a fit, and what happens next. Everything else is in the lead's panel.
+const GRID = "md:grid-cols-[minmax(0,2.2fr)_minmax(0,1.5fr)_7.5rem_minmax(0,1.9fr)]";
 
-export function LeadsTable({ leads, onOpen, activeId, apolloReady }: { leads: Lead[]; onOpen: (id: number) => void; activeId: number | null; apolloReady: boolean }) {
-  const onKey = (e: KeyboardEvent<HTMLTableRowElement>, id: number) => {
+export function LeadsTable({ leads, onOpen, activeId }: { leads: Lead[]; onOpen: (id: number) => void; activeId: number | null; apolloReady?: boolean }) {
+  const onKey = (e: KeyboardEvent<HTMLElement>, id: number) => {
     if (e.key === "Enter") onOpen(id);
-    if (e.key === "ArrowDown") (e.currentTarget.nextElementSibling as HTMLElement | null)?.focus();
-    if (e.key === "ArrowUp") (e.currentTarget.previousElementSibling as HTMLElement | null)?.focus();
+    if (e.key === "ArrowDown") (e.currentTarget.parentElement?.nextElementSibling?.firstElementChild as HTMLElement | null)?.focus();
+    if (e.key === "ArrowUp") (e.currentTarget.parentElement?.previousElementSibling?.firstElementChild as HTMLElement | null)?.focus();
   };
   return (
-    <div className="overflow-auto rounded-2xl border border-line bg-surface shadow-card" style={{ maxHeight: "calc(100vh - 220px)" }}>
-      <table className="border-separate border-spacing-0 text-left" style={{ width: TOTAL, tableLayout: "fixed" }}>
-        <colgroup>
-          {COLS.map((c) => (
-            <col key={c.key} style={{ width: c.w }} />
-          ))}
-        </colgroup>
-        <thead>
-          <tr>
-            {COLS.map((c) => (
-              <th key={c.key} scope="col" className={cn("sticky top-0 z-10 border-b border-line bg-sunken px-3 py-2.5 text-xs font-semibold uppercase tracking-wider text-ink3", c.sticky && "left-0 z-20 border-r")}>
-                {c.label}
-              </th>
-            ))}
-          </tr>
-        </thead>
-        <tbody>
-          {leads.map((lead) => (
-            <Row key={lead.id} lead={lead} active={lead.id === activeId} onOpen={onOpen} onKey={onKey} apolloReady={apolloReady} />
-          ))}
-        </tbody>
-      </table>
+    <div className="overflow-hidden rounded-2xl border border-line bg-surface shadow-card">
+      <div className={cn("hidden gap-4 border-b border-line bg-sunken/50 px-5 py-2.5 text-xs font-medium text-ink3 md:grid", GRID)} role="row">
+        <span>Lead</span>
+        <span>Company</span>
+        <span>Fit</span>
+        <span>Status</span>
+      </div>
+      <ul>
+        {leads.map((lead) => (
+          <li key={lead.id} className="border-b border-line last:border-b-0">
+            <Row lead={lead} active={lead.id === activeId} onOpen={onOpen} onKey={onKey} />
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }
 
-function Row({ lead, active, onOpen, onKey, apolloReady }: { lead: Lead; active: boolean; onOpen: (id: number) => void; onKey: (e: KeyboardEvent<HTMLTableRowElement>, id: number) => void; apolloReady: boolean }) {
+function Row({ lead, active, onOpen, onKey }: { lead: Lead; active: boolean; onOpen: (id: number) => void; onKey: (e: KeyboardEvent<HTMLElement>, id: number) => void }) {
   const a = lead.analysis;
   const running = lead.analysis_status === "running";
   const name = displayName(lead);
-  const cell = "border-b border-line px-3 py-3 align-top text-sm";
-
+  const company = lead.company_name || lead.employment || "";
   return (
-    <tr tabIndex={0} onClick={() => onOpen(lead.id)} onKeyDown={(e) => onKey(e, lead.id)} aria-selected={active} className={cn("group cursor-pointer outline-none", active ? "bg-accent/[0.04]" : "hover:bg-sunken/60 focus-visible:bg-sunken/60")}>
-      <td className={cn(cell, "sticky left-0 z-[1] border-r bg-surface group-hover:bg-sunken", active && "bg-indigo-50/60")}>
-        <div className="flex items-start gap-2.5">
-          <Avatar name={name} size={32} />
-          <div className="min-w-0">
-            <p className="truncate font-medium text-ink">{name}</p>
-            <p className="truncate text-xs text-ink2">{lead.job_title || (running ? "Reading profile…" : "")}</p>
-          </div>
+    <div role="button" tabIndex={0} onClick={() => onOpen(lead.id)} onKeyDown={(e) => onKey(e, lead.id)} aria-current={active ? "true" : undefined} className={cn("grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 outline-none transition-colors md:items-center", GRID, active ? "bg-accent/[0.05]" : "hover:bg-sunken/60 focus-visible:bg-sunken/60")}>
+      <div className="flex min-w-0 items-center gap-3">
+        <Avatar name={name} size={36} />
+        <div className="min-w-0">
+          <p className="truncate text-[15px] font-semibold text-ink">{name}</p>
+          <p className="truncate text-sm text-ink2">{lead.job_title || (running ? "Reading the profile…" : "No title yet")}</p>
+          <p className="truncate text-sm text-ink3 md:hidden">{company}</p>
         </div>
-      </td>
-      <td className={cell}>
-        <p className="truncate text-ink">{lead.company_name || <span className="text-ink3">{lead.employment || "—"}</span>}</p>
+      </div>
+
+      <div className="hidden min-w-0 md:block">
+        <p className={cn("truncate text-sm", company ? "text-ink" : "text-ink3")}>{company || "—"}</p>
         {lead.company_website && <p className="truncate text-xs text-ink3">{domainOf(lead.company_website)}</p>}
-      </td>
-      <td className={cell}>
-        {a ? <FitMeter score={a.fit_score} compact /> : running ? <Skeleton className="h-4 w-20" /> : <span className="text-ink3">—</span>}
-      </td>
-      <td className={cell}>
-        <EmailCell lead={lead} apolloReady={apolloReady} />
-      </td>
-      <td className={cell}>
-        {lead.linkedin_url ? (
-          <a href={lead.linkedin_url} target="_blank" rel="noopener noreferrer" onClick={(e) => e.stopPropagation()} className="inline-flex items-center gap-1 text-accent hover:underline">
-            Open <ExternalLink className="h-3 w-3" aria-hidden />
-          </a>
-        ) : (
-          <span className="text-ink3">—</span>
-        )}
-      </td>
-      <AnalysisCell className={cell} running={running} text={a?.why_fit} lead={lead} />
-      <AnalysisCell className={cell} running={running} text={a?.approach} lead={lead} />
-      <AnalysisCell className={cell} running={running} text={a?.offer} lead={lead} />
-      <td className={cell}>
-        <StagePill stage={lead.stage} />
-      </td>
-      <td className={cell}>
-        {lead.next_action ? (
-          <>
-            <p className="truncate text-ink">{lead.next_action_label}</p>
-            {lead.next_action !== "start_outreach" && <p className={cn("text-xs", dueTone(lead.next_action_at, lead.next_action))}>{relativeDay(lead.next_action_at)}</p>}
-          </>
-        ) : (
-          <span className="text-ink3">—</span>
-        )}
-      </td>
-    </tr>
+      </div>
+
+      <div className="row-start-1 justify-self-end md:row-auto md:justify-self-start">
+        <FitChip lead={lead} />
+      </div>
+
+      <div className="col-span-2 min-w-0 md:col-span-1">
+        <Status lead={lead} />
+      </div>
+    </div>
   );
 }
 
-function AnalysisCell({ className, running, text, lead }: { className: string; running: boolean; text?: string; lead: Lead }): ReactNode {
-  if (running)
-    return (
-      <td className={className}>
-        <Skeleton className="mb-1.5 h-3 w-11/12" />
-        <Skeleton className="h-3 w-7/12" />
-      </td>
-    );
+function FitChip({ lead }: { lead: Lead }) {
+  const a = lead.analysis;
+  if (lead.analysis_status === "running") return <Skeleton className="h-6 w-20 rounded-full" />;
   if (lead.analysis_status === "failed")
     return (
-      <td className={className}>
-        <span className="inline-flex items-center gap-1.5 text-xs text-bad" title={lead.analysis_error}>
-          <AlertCircle className="h-3.5 w-3.5" aria-hidden /> Analysis failed
-        </span>
-      </td>
+      <span className="inline-flex items-center gap-1 text-xs font-medium text-bad" title={lead.analysis_error}>
+        <AlertCircle className="h-3.5 w-3.5" aria-hidden /> Failed
+      </span>
     );
-  if (lead.analysis_status === "none")
-    return (
-      <td className={className}>
-        <span className="text-xs text-ink3">Not analyzed yet</span>
-      </td>
-    );
+  if (!a) return <span className="text-xs text-ink3">Not analyzed</span>;
+  const t = fitTone(a.fit_score);
   return (
-    <td className={className}>
-      <p className="clamp-2 text-ink2">{text || "—"}</p>
-    </td>
+    <span className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset", t.chip)} title={`Fit score ${a.fit_score} out of 100`}>
+      <span className="tabular-nums">{a.fit_score}</span>
+      <span className="font-medium opacity-80">{t.label}</span>
+    </span>
   );
 }
 
-function EmailCell({ lead, apolloReady }: { lead: Lead; apolloReady: boolean }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState(false);
-  if (lead.email) return <p className="truncate text-ink">{lead.email}</p>;
-  if (lead.enrich_status === "not_found") return <span className="text-xs text-ink3">Not found in Apollo</span>;
-  if (!apolloReady) return <span className="text-ink3">—</span>;
-  const find = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setBusy(true);
-    try {
-      await api.post(`/leads/${lead.id}/enrich`);
-      await refreshLeadViews();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Lookup failed.");
-    } finally {
-      setBusy(false);
-    }
-  };
+function Status({ lead }: { lead: Lead }) {
+  const waiting = isWaiting(lead);
+  let text = lead.next_action_label;
+  let when = "";
+  if (waiting) text = "Waiting for them to accept";
+  else if (lead.next_action && lead.next_action !== "start_outreach") when = relativeDay(lead.next_action_at);
+  if (!lead.next_action) text = "";
   return (
-    <Button size="sm" variant="secondary" onClick={find} disabled={busy} icon={busy ? <Spinner className="h-3.5 w-3.5" /> : <Search className="h-3.5 w-3.5" />} className="h-7 px-2 text-xs">
-      Find email
-    </Button>
+    <div className="flex min-w-0 items-center gap-2.5">
+      <StagePill stage={lead.stage} />
+      {text && <span className="min-w-0 truncate text-sm text-ink2">{text}</span>}
+      {text && when && <span className={cn("shrink-0 text-xs font-medium", dueTone(lead.next_action_at, lead.next_action))}>{when}</span>}
+    </div>
   );
 }
