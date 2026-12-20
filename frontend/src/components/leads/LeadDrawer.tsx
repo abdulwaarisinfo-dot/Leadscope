@@ -133,7 +133,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
       </div>
 
       {tab === "coach" ? (
-        <CoachPanel id={id} firstName={name.split(" ")[0] || "They"} />
+        <CoachPanel id={id} firstName={name.split(" ")[0] || "They"} contacted={["contacted", "replied", "call_booked"].includes(lead.stage)} />
       ) : (
       <>
       <div className="flex-1 space-y-7 overflow-y-auto px-5 py-5">
