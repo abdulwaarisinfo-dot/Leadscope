@@ -1,129 +1,121 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { markChecked, remindersOn, setRemindersOn } from "@/lib/waiting";
+import { CalendarCheck, PartyPopper, Plus } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Suspense, useCallback } from "react";
+import { PageHeader } from "@/components/Shell";
+import { LeadDrawer } from "@/components/leads/LeadDrawer";
+import { AcceptanceBatch } from "@/components/today/AcceptanceBatch";
+import { QueueCard } from "@/components/today/QueueCard";
 import { Button } from "@/components/ui/Button";
-import { Avatar } from "@/components/ui/Misc";
-import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/api";
+import { Avatar, Banner, EmptyState, Skeleton } from "@/components/ui/Misc";
 import { displayName, relativeDay } from "@/lib/format";
-import { refreshLeadViews } from "@/lib/hooks";
-import type { ConnectionsResult, Lead, LeadDetail } from "@/lib/types";
+import { useLeads, useQueue } from "@/lib/hooks";
+import { isWaiting } from "@/lib/waiting";
+import type { Lead } from "@/lib/types";
 
-const SENT_PAGE = "https://www.linkedin.com/mynetwork/invitation-manager/sent/";
+export default function TodayPage() {
+  return (
+    <Suspense fallback={null}>
+      <TodayView />
+    </Suspense>
+  );
+}
 
-/** All the "did they accept?" checks in one place, so it is one short pass on LinkedIn instead of one trip per lead. */
-export function AcceptanceBatch({ leads, onOpen }: { leads: Lead[]; onOpen: (id: number) => void }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState("");
-  const file = useRef<HTMLInputElement>(null);
+function TodayView() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { data: queue, error, isLoading } = useQueue();
+  const { data: leads } = useLeads();
+  const openId = Number(params.get("lead")) || null;
+  const openLead = useCallback((id: number | null) => router.replace(id ? `/today?lead=${id}` : "/today", { scroll: false }), [router]);
 
-  // Read after the page loads, so the server and browser render the same first frame.
-  const [remind, setRemind] = useState(true);
-  const [perm, setPerm] = useState<string>("unsupported");
-  useEffect(() => {
-    setRemind(remindersOn());
-    setPerm(typeof Notification === "undefined" ? "unsupported" : Notification.permission);
-  }, []);
-
-  const turnOnAlerts = async () => {
-    try {
-      setPerm(await Notification.requestPermission());
-    } catch {
-      setPerm("denied");
-    }
-  };
-
-  const stillWaiting = (l: Lead) => {
-    markChecked([l.id]);
-    toast.success(remind ? `${displayName(l).split(" ")[0]} is still waiting. We will remind you again.` : `${displayName(l).split(" ")[0]} is still waiting.`);
-  };
-
-  const mark = async (l: Lead) => {
-    setBusy(`${l.id}:accepted`);
-    try {
-      await api.post<LeadDetail>(`/leads/${l.id}/actions`, { action: "accepted" });
-      toast.success(`${displayName(l).split(" ")[0]} accepted. Your first message is ready.`, { label: "Open message", run: () => onOpen(l.id) });
-      await refreshLeadViews();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Something went wrong.");
-    } finally {
-      setBusy("");
-    }
-  };
-
-  const upload = async (f: File | undefined) => {
-    if (!f) return;
-    setBusy("file");
-    try {
-      const form = new FormData();
-      form.append("file", f);
-      const r = await api.upload<ConnectionsResult>("/leads/connections", form);
-      toast.success(r.marked_accepted ? `${r.marked_accepted} marked as accepted from your Connections file.` : "Nobody new in that file. Your waiting requests are unchanged.");
-      await refreshLeadViews();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Could not read that file.");
-    } finally {
-      setBusy("");
-      if (file.current) file.current.value = "";
-    }
-  };
+  const date = new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" });
+  const due = queue?.counts.due ?? 0;
+  const noLeads = !!leads && leads.length === 0;
+  // "Did they accept?" checks are grouped into one pass; everything else stays as it was.
+  const isCheck = (l: Lead) => l.next_action === "check_acceptance";
+  const rest = (xs: Lead[]) => xs.filter((l) => !isCheck(l));
+  // Every request that is still waiting, not only the ones whose check date has come, so you can check as soon as you like.
+  const waiting = (leads ?? []).filter(isWaiting);
+  const subtitle = queue ? (due === 0 ? date : `${date} · ${due} to do${queue.counts.overdue ? `, ${queue.counts.overdue} overdue` : ""}`) : date;
 
   return (
-    <section aria-label="Check who accepted" className="rounded-2xl border border-line2 bg-sunken/60 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[15px] font-semibold text-ink">
-            {leads.length} {leads.length === 1 ? "request is" : "requests are"} waiting for an answer
-          </h2>
-          <p className="mt-0.5 text-sm text-ink2">One quick pass: open your sent invitations, then tap who has accepted. Anyone no longer listed there has most likely accepted.</p>
-        </div>
-        <a href={SENT_PAGE} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3 text-sm font-medium text-white transition hover:bg-ink/90">
-          Open sent invitations
-        </a>
-      </div>
+    <>
+      <PageHeader title="Today" subtitle={subtitle} />
+      <div className="mx-auto max-w-3xl space-y-8 px-5 pb-12 md:mx-0 md:px-8">
+        {error && <Banner tone="error">Could not load your queue. Check that the backend is running.</Banner>}
 
-      <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
-        {leads.map((l) => (
-          <li key={l.id} className="flex items-center gap-3 px-3 py-2.5">
-            <Avatar name={displayName(l)} size={32} />
-            <button onClick={() => onOpen(l.id)} className="min-w-0 flex-1 text-left">
-              <span className="block truncate text-sm font-medium text-ink">{displayName(l)}</span>
-              <span className="block truncate text-xs text-ink3">
-                {[l.company_name, l.invite_sent_at ? `request sent ${relativeDay(l.invite_sent_at).toLowerCase()}` : ""].filter(Boolean).join(" · ")}
-              </span>
-            </button>
-            <Button size="sm" variant="primary" loading={busy === `${l.id}:accepted`} disabled={!!busy} onClick={() => mark(l)}>
-              Accepted
-            </Button>
-            <Button size="sm" variant="secondary" disabled={!!busy} onClick={() => stillWaiting(l)}>
-              Not yet
-            </Button>
-          </li>
-        ))}
-      </ul>
-
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface px-3 py-2.5 ring-1 ring-inset ring-line">
-        <label className="flex cursor-pointer items-center gap-2 text-sm text-ink">
-          <input type="checkbox" checked={remind} onChange={(e) => { setRemind(e.target.checked); setRemindersOn(e.target.checked); }} className="h-4 w-4 rounded border-line2" />
-          Remind me to check (every 30 minutes the first day, then every 4 hours)
-        </label>
-        {remind && perm === "default" && (
-          <Button size="sm" variant="secondary" onClick={turnOnAlerts}>
-            Show reminders on my desktop
-          </Button>
+        {isLoading && (
+          <div className="space-y-3">
+            {[0, 1, 2].map((i) => (
+              <Skeleton key={i} className="h-36 w-full rounded-2xl" />
+            ))}
+          </div>
         )}
-        {remind && perm === "denied" && <span className="text-xs text-ink3">Desktop alerts are blocked in your browser settings.</span>}
-        {remind && perm === "granted" && <span className="text-xs text-ink3">Desktop alerts are on.</span>}
-      </div>
-      <p className="mt-1.5 text-xs text-ink3">Reminders only appear while Leadscope is open in a browser tab. Leadscope cannot see LinkedIn, so it asks and you tell it.</p>
 
-      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-ink3">
-        <span>Skip the tapping: upload your LinkedIn Connections file and matches are marked for you. LinkedIn: Settings, Data privacy, Get a copy of your data, Connections.</span>
-        <input ref={file} type="file" accept=".csv,text/csv" className="hidden" onChange={(e) => upload(e.target.files?.[0])} />
-        <Button size="sm" variant="secondary" loading={busy === "file"} disabled={!!busy} onClick={() => file.current?.click()}>
-          Upload Connections file
-        </Button>
+        {queue && noLeads && (
+          <div className="rounded-2xl border border-dashed border-line2 bg-surface/50">
+            <EmptyState icon={<CalendarCheck className="h-5 w-5" />} title="Nothing here yet" body="Add a lead and your next steps will show up here every day, with the message ready to send.">
+              <Link href="/leads">
+                <Button variant="primary" icon={<Plus className="h-4 w-4" />}>
+                  Add your first lead
+                </Button>
+              </Link>
+            </EmptyState>
+          </div>
+        )}
+
+        {queue && !noLeads && due === 0 && (
+          <div className="rounded-2xl border border-line bg-surface">
+            <EmptyState icon={<PartyPopper className="h-5 w-5" />} title="You are clear for today" body={queue.counts.upcoming ? `${queue.counts.upcoming} more ${queue.counts.upcoming === 1 ? "step is" : "steps are"} coming up this week.` : "Add more leads to keep the pipeline moving."}>
+              <Link href="/leads">
+                <Button>See all leads</Button>
+              </Link>
+            </EmptyState>
+          </div>
+        )}
+
+        {waiting.length > 0 && <AcceptanceBatch leads={waiting} onOpen={openLead} />}
+        {queue && rest(queue.overdue).length > 0 && <Group title="Overdue" tone="text-bad" leads={rest(queue.overdue)} onOpen={openLead} />}
+        {queue && rest(queue.today).length > 0 && <Group title="Today" leads={rest(queue.today)} onOpen={openLead} />}
+
+        {queue && queue.upcoming.length > 0 && (
+          <section>
+            <h2 className="mb-2 text-xs font-semibold uppercase tracking-wider text-ink3">Coming up this week</h2>
+            <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-surface">
+              {queue.upcoming.map((l: Lead) => (
+                <li key={l.id}>
+                  <button onClick={() => openLead(l.id)} className="flex w-full items-center gap-3 px-4 py-3 text-left transition hover:bg-sunken/60">
+                    <Avatar name={displayName(l)} size={28} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-ink">{displayName(l)}</span>
+                      <span className="block truncate text-xs text-ink2">{l.next_action_label}</span>
+                    </span>
+                    <span className="text-xs font-medium text-ink3">{relativeDay(l.next_action_at)}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </div>
+      <LeadDrawer id={openId} onClose={() => openLead(null)} />
+    </>
+  );
+}
+
+function Group({ title, tone, leads, onOpen }: { title: string; tone?: string; leads: Lead[]; onOpen: (id: number) => void }) {
+  return (
+    <section>
+      <h2 className={`mb-2 text-xs font-semibold uppercase tracking-wider ${tone ?? "text-ink3"}`}>
+        {title} <span className="ml-1 font-medium text-ink3">{leads.length}</span>
+      </h2>
+      <div className="space-y-3">
+        {leads.map((l) => (
+          <QueueCard key={l.id} lead={l} onOpen={onOpen} />
+        ))}
       </div>
     </section>
   );
