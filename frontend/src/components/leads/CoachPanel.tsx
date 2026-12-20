@@ -15,12 +15,13 @@ import type { ChatMessage, CoachAdvice } from "@/lib/types";
 
 type Kind = "client_reply" | "question";
 
-export function CoachPanel({ id, firstName }: { id: number; firstName: string }) {
+export function CoachPanel({ id, firstName, contacted = true }: { id: number; firstName: string; contacted?: boolean }) {
   const toast = useToast();
   const { data: settings } = useSettings();
   const key = `/leads/${id}/coach`;
   const { data: messages, mutate, isLoading } = useSWR<ChatMessage[]>(key, fetcher);
-  const [kind, setKind] = useState<Kind>("client_reply");
+  // Before anything was sent they cannot have written back, so start on "Ask anything".
+  const [kind, setKind] = useState<Kind>(contacted ? "client_reply" : "question");
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
