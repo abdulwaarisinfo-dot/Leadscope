@@ -1,3 +1,14 @@
+0.9.17 (includes everything from 0.9.16 down to 0.9.11, so it can be uploaded on its own)
+- Reminders to check who accepted your LinkedIn request. Leadscope cannot see LinkedIn, so it cannot know; it asks you, and you tell it.
+  1. While Leadscope is open in a browser tab, ONE grouped reminder appears ("Has Shermaine R or 2 others accepted your request? Check LinkedIn.") with a "Check now" button. Never one per person. The browser tab title also shows the count, for example "(3) ...".
+  2. How often, per request: every 30 minutes for the first day after you marked it sent, every 4 hours up to day 7, then once a day until day 21. After that it stops and the normal close-out step takes over. The moment you press "Accepted" it stops for that person and offers "Open message" (the first message is ready).
+  3. "Not yet" now means "still waiting": it restarts that person's reminder timer on this device. It no longer snoozes for 3 days.
+  4. Today shows the "waiting for an answer" card as soon as a request is marked sent. Before, it only appeared after the check date (7 days by default).
+  5. On the card: a "Remind me" switch, and a button "Show reminders on my desktop" that asks the browser for permission (the browser only allows that after a click). With permission, the same reminder also appears as a desktop notification.
+- New files: frontend/src/components/AcceptanceWatch.tsx, frontend/src/lib/waiting.ts. Changed: Shell.tsx, today/page.tsx, today/AcceptanceBatch.tsx. No backend change.
+- Limits: reminders only run while Leadscope is open in a tab (browser or installed app window). Nothing is sent when it is closed (that needs push notifications or email sending, not built). Reminder times are stored in this browser, so a second device has its own timers.
+- Not changed: scoring, prompts, messages, accounts, limits, how the stages work.
+
 0.9.16 (includes everything from 0.9.15 down to 0.9.11, so it can be uploaded on its own)
 - Add many leads without waiting. The backend already analyzed in the background; what blocked you was the screen: the Add window closed and the lead drawer opened over everything. Now:
   1. The Add window stays open after "Add lead", the link box is cleared and focused, so the next link can be pasted at once. Enter adds, Shift+Enter makes a new line.
