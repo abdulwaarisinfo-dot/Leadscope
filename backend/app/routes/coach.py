@@ -107,8 +107,10 @@ def ask(lead_id: int, body: CoachIn, db: Db = Depends(user_db)):
     db.add_chat(lead, "user", body.kind, text)
     db.add_chat(lead, "assistant", "coach", reply_text, advice.model_dump())
 
-    # A pasted prospect reply means they replied. Record it once so reminders stop.
-    if body.kind == "client_reply" and lead.replied_at is None and lead.stage not in pipeline.TERMINAL:
+    # A pasted prospect reply means they replied. Record it once so reminders stop. Not before anything was sent:
+    # then the text is almost certainly the user talking to the coach, and marking "replied" would hide the lead's real next step.
+    contacted = bool(lead.email_sent_at or lead.linkedin_message_sent_at)
+    if body.kind == "client_reply" and contacted and lead.replied_at is None and lead.stage not in pipeline.TERMINAL:
         note = pipeline.apply_action(lead, "replied", cfg)
         db.log(lead, "replied", note)
         pipeline.refresh(lead, cfg)
