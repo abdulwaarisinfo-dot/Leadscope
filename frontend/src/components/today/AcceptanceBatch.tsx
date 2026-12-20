@@ -70,20 +70,17 @@ export function AcceptanceBatch({ leads, onOpen }: { leads: Lead[]; onOpen: (id:
   };
 
   return (
-    <section aria-label="Check who accepted" className="rounded-2xl border border-line2 bg-sunken/60 p-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h2 className="text-[15px] font-semibold text-ink">
-            {leads.length} {leads.length === 1 ? "request is" : "requests are"} waiting for an answer
-          </h2>
-          <p className="mt-0.5 text-sm text-ink2">One quick pass: open your sent invitations, then tap who has accepted. Anyone no longer listed there has most likely accepted.</p>
-        </div>
-        <a href={SENT_PAGE} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-ink px-3 text-sm font-medium text-white transition hover:bg-ink/90">
+    <section aria-label="Check who accepted" className="rounded-2xl border border-line bg-surface p-4 shadow-card">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm text-ink2">
+          <span className="font-semibold text-ink">{leads.length} {leads.length === 1 ? "request is" : "requests are"} waiting.</span> Anyone no longer listed in your sent invitations has most likely accepted.
+        </p>
+        <a href={SENT_PAGE} target="_blank" rel="noreferrer" className="inline-flex h-8 items-center rounded-lg bg-ink px-3 text-sm font-medium text-white transition hover:bg-ink/90">
           Open sent invitations
         </a>
       </div>
 
-      <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
+      <ul className="mt-3 divide-y divide-line overflow-hidden rounded-xl border border-line">
         {leads.map((l) => (
           <li key={l.id} className="flex items-center gap-3 px-3 py-2.5">
             <Avatar name={displayName(l)} size={32} />
