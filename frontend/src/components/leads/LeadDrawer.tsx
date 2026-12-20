@@ -17,7 +17,8 @@ import { refreshLeadViews, useLead, useSettings } from "@/lib/hooks";
 import type { ActionButton, Analysis, LeadDetail } from "@/lib/types";
 import { DraftEditor } from "./DraftEditor";
 import { LinkedInSection } from "./LinkedInSection";
-import { SendOnLinkedIn, canSendOnLinkedIn, withSendOnLinkedIn } from "./SendOnLinkedIn";
+import { useOpened } from "@/lib/invite";
+import { SendOnLinkedIn, canSendOnLinkedIn, markInviteSent, withSendOnLinkedIn } from "./SendOnLinkedIn";
 import { ScoreCard } from "./ScoreCard";
 
 const SOURCE_LABEL: Record<string, string> = { profile: "Profile", website: "Website", apollo: "Apollo", your_profile: "Your business", inferred: "Inferred" };
@@ -37,6 +38,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
   const [busy, setBusy] = useState("");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [tab, setTab] = useState<"overview" | "coach">("overview");
+  const opened = useOpened(id);
 
   const run = async (key: string, fn: () => Promise<LeadDetail | void>, success?: string) => {
     setBusy(key);
@@ -56,6 +58,7 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
     run(
       `act:${b.action}`,
       async () => {
+        if (b.action === "invite_sent") return markInviteSent({ id }, toast);
         const updated = await api.post<LeadDetail>(`/leads/${id}/actions`, { action: b.action, days: b.days });
         toast.success(updated.activities[0]?.note ?? "Updated");
         return updated;
@@ -178,12 +181,13 @@ function DrawerBody({ id, onClose }: { id: number; onClose: () => void }) {
                   {lead.next_action === "close_out" && <p className="text-sm text-ink2">You sent every planned follow-up with no reply. Close this lead, or wait a little longer.</p>}
                 </div>
                 <div className="mt-3.5 flex flex-wrap items-center gap-2">
-                  {canSendOnLinkedIn(lead) && <SendOnLinkedIn lead={lead} primary={!lead.buttons.some((b) => b.action === "email_sent")} />}
-                  {(canSendOnLinkedIn(lead) ? withSendOnLinkedIn(lead.buttons) : lead.buttons).map((b) => (
+                  {canSendOnLinkedIn(lead) && !opened && <SendOnLinkedIn lead={lead} />}
+                  {(canSendOnLinkedIn(lead) ? withSendOnLinkedIn(lead.buttons, opened) : lead.buttons).map((b) => (
                     <Button key={b.action + (b.days ?? "")} variant={b.tone === "primary" ? "primary" : b.tone === "danger" ? "danger" : "secondary"} loading={busy === `act:${b.action}`} onClick={() => act(b)}>
                       {b.label}
                     </Button>
                   ))}
+                  {canSendOnLinkedIn(lead) && opened && <SendOnLinkedIn lead={lead} />}
                   <Menu label="More" items={lead.more_actions.map((m) => ({ label: m.label, tone: m.tone === "danger" ? "danger" : "default", onClick: () => act(m) }))} />
                 </div>
               </>
