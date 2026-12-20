@@ -10,6 +10,7 @@ import { BRAND } from "@/lib/brand";
 import { cn } from "@/lib/format";
 import { useProfile, useQueue, useSettings } from "@/lib/hooks";
 import { AcceptanceWatch } from "./AcceptanceWatch";
+import { NotificationBell } from "./NotificationBell";
 import { useAuthGate } from "./AuthGate";
 import { Spinner } from "./ui/Misc";
 
@@ -92,7 +93,15 @@ export function Shell({ children }: { children: ReactNode }) {
       </aside>
 
       <AcceptanceWatch />
-      <main className="pb-20 md:ml-56 md:pb-0">{children}</main>
+      <main className="pb-20 md:ml-56 md:pb-0">
+        <div className="sticky top-0 z-30 flex h-14 items-center justify-between gap-3 bg-bg/85 px-5 backdrop-blur md:justify-end md:px-8">
+          <div className="md:hidden">
+            <Logo />
+          </div>
+          <NotificationBell />
+        </div>
+        {children}
+      </main>
 
       <nav className="fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-surface/95 backdrop-blur md:hidden" aria-label="Main">
         {NAV.map(({ href, label, icon: Icon }) => {
@@ -112,7 +121,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: ReactNode; actions?: ReactNode }) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-3 px-5 pb-4 pt-6 md:px-8">
+    <header className="flex flex-wrap items-end justify-between gap-3 px-5 pb-5 pt-2 md:px-8">
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-ink">{title}</h1>
         {subtitle && <p className="mt-0.5 text-sm text-ink2">{subtitle}</p>}
