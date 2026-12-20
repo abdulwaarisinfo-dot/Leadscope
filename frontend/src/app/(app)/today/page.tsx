@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/Button";
 import { Avatar, Banner, EmptyState, Skeleton } from "@/components/ui/Misc";
 import { displayName, relativeDay } from "@/lib/format";
 import { useLeads, useQueue } from "@/lib/hooks";
+import { isWaiting } from "@/lib/waiting";
 import type { Lead } from "@/lib/types";
 
 export default function TodayPage() {
@@ -36,7 +37,8 @@ function TodayView() {
   // "Did they accept?" checks are grouped into one pass; everything else stays as it was.
   const isCheck = (l: Lead) => l.next_action === "check_acceptance";
   const rest = (xs: Lead[]) => xs.filter((l) => !isCheck(l));
-  const waiting = queue ? [...queue.overdue, ...queue.today].filter(isCheck) : [];
+  // Every request that is still waiting, not only the ones whose check date has come, so you can check as soon as you like.
+  const waiting = (leads ?? []).filter(isWaiting);
   const subtitle = queue ? (due === 0 ? date : `${date} · ${due} to do${queue.counts.overdue ? `, ${queue.counts.overdue} overdue` : ""}`) : date;
 
   return (
