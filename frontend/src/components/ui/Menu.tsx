@@ -9,7 +9,7 @@ export interface MenuItem {
   tone?: "default" | "danger";
 }
 
-export function Menu({ label, items, className }: { label: string; items: MenuItem[]; className?: string }) {
+export function Menu({ label, items, className, down, quiet }: { label: string; items: MenuItem[]; className?: string; down?: boolean; quiet?: boolean }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -31,11 +31,11 @@ export function Menu({ label, items, className }: { label: string; items: MenuIt
   if (!items.length) return null;
   return (
     <div ref={ref} className={cn("relative", className)}>
-      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-line2 bg-surface px-3 text-sm font-medium text-ink shadow-card transition hover:bg-sunken">
+      <button type="button" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)} className={cn("inline-flex h-9 items-center gap-1.5 rounded-lg px-3 text-sm font-medium transition", quiet ? "text-ink2 hover:bg-sunken hover:text-ink" : "border border-line2 bg-surface text-ink shadow-card hover:bg-sunken")}>
         {label}
       </button>
       {open && (
-        <div role="menu" className="absolute bottom-full right-0 z-10 mb-1.5 min-w-[200px] overflow-hidden rounded-xl bg-surface p-1 shadow-pop animate-fadeIn">
+        <div role="menu" className={cn("absolute right-0 z-40 min-w-[200px] overflow-hidden rounded-xl bg-surface p-1 shadow-pop animate-fadeIn", down ? "top-full mt-1.5" : "bottom-full mb-1.5")}>
           {items.map((it) => (
             <button key={it.label} role="menuitem" onClick={() => { setOpen(false); it.onClick(); }} className={cn("flex w-full items-center rounded-lg px-3 py-2 text-left text-sm transition hover:bg-sunken", it.tone === "danger" ? "text-bad" : "text-ink")}>
               {it.label}
