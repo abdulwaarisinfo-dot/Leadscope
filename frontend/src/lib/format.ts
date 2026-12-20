@@ -67,8 +67,8 @@ export function shortDate(iso: string): string {
 
 export const tzOffsetMinutes = (): number => (typeof window === "undefined" ? 0 : -new Date().getTimezoneOffset());
 
-export function fitTone(score: number): { bar: string; text: string } {
-  if (score >= 70) return { bar: "bg-emerald-500", text: "text-emerald-700" };
-  if (score >= 40) return { bar: "bg-amber-400", text: "text-amber-700" };
-  return { bar: "bg-stone-300", text: "text-ink3" };
+export function fitTone(score: number): { bar: string; text: string; chip: string; label: string } {
+  if (score >= 70) return { bar: "bg-emerald-500", text: "text-emerald-700", chip: "bg-emerald-50 text-emerald-800 ring-emerald-200", label: "Strong" };
+  if (score >= 40) return { bar: "bg-amber-400", text: "text-amber-700", chip: "bg-amber-50 text-amber-800 ring-amber-200", label: "Possible" };
+  return { bar: "bg-stone-300", text: "text-ink3", chip: "bg-sunken text-ink2 ring-line2", label: "Weak" };
 }
