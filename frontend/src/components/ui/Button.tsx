@@ -1,82 +1,55 @@
 "use client";
 
-import { useState } from "react";
-import { Button } from "@/components/ui/Button";
-import { Avatar, CopyButton } from "@/components/ui/Misc";
-import { useToast } from "@/components/ui/Toast";
-import { api } from "@/lib/api";
-import { cn, displayName, dueTone, relativeDay } from "@/lib/format";
-import { refreshLeadViews } from "@/lib/hooks";
-import type { ActionButton, Lead, LeadDetail } from "@/lib/types";
-import { SendOnLinkedIn, canSendOnLinkedIn, withSendOnLinkedIn } from "@/components/leads/SendOnLinkedIn";
+import { Loader2 } from "lucide-react";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
+import { cn } from "@/lib/format";
 
-export function QueueCard({ lead, onOpen }: { lead: Lead; onOpen: (id: number) => void }) {
-  const toast = useToast();
-  const [busy, setBusy] = useState("");
-  const name = displayName(lead);
-  const draft = lead.drafts[0];
+type Variant = "primary" | "secondary" | "ghost" | "danger";
 
-  const act = async (b: ActionButton) => {
-    setBusy(b.action + (b.days ?? ""));
-    try {
-      const updated = await api.post<LeadDetail>(`/leads/${lead.id}/actions`, { action: b.action, days: b.days });
-      toast.success(`${name.split(" ")[0]}: ${updated.activities[0]?.note ?? "updated"}`);
-      await refreshLeadViews();
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Something went wrong.");
-      setBusy("");
-    }
-  };
+const VARIANTS: Record<Variant, string> = {
+  primary: "bg-ink text-white hover:bg-ink/90 shadow-card disabled:bg-ink/40",
+  secondary: "bg-surface text-ink border border-line2 hover:bg-sunken shadow-card disabled:text-ink3 disabled:hover:bg-surface",
+  ghost: "text-ink2 hover:bg-sunken hover:text-ink disabled:text-ink3 disabled:hover:bg-transparent",
+  danger: "bg-surface text-bad border border-red-200 hover:bg-red-50 disabled:text-ink3",
+};
 
+interface Props extends ButtonHTMLAttributes<HTMLButtonElement> {
+  variant?: Variant;
+  size?: "sm" | "md";
+  loading?: boolean;
+  icon?: ReactNode;
+}
+
+// `icon` is still accepted so existing call sites compile, but buttons are text-only: it is never drawn.
+export function Button({ variant = "secondary", size = "md", loading, icon: _icon, children, className, disabled, type = "button", ...rest }: Props) {
   return (
-    <article className="rounded-2xl border border-line bg-surface p-4 shadow-card transition hover:border-line2">
-      <div className="flex items-start gap-3">
-        <Avatar name={name} size={40} />
-        <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-baseline gap-x-2">
-            <h3 className="truncate text-[15px] font-semibold text-ink">{name}</h3>
-            <span className="truncate text-sm text-ink2">{[lead.job_title, lead.company_name].filter(Boolean).join(" · ")}</span>
-          </div>
-          <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-sm">
-            <span className="font-medium text-ink">{lead.next_action_label}</span>
-            {lead.next_action !== "start_outreach" && <span className={cn("text-xs font-medium", dueTone(lead.next_action_at, lead.next_action))}>{relativeDay(lead.next_action_at)}</span>}
-          </p>
-        </div>
-        <button onClick={() => onOpen(lead.id)} className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-sm font-medium text-ink2 transition hover:bg-sunken hover:text-ink" aria-label={`Open ${name}`}>
-          Open
-        </button>
-      </div>
-
-      {draft && (
-        <div className="mt-3 rounded-xl bg-sunken/70 p-3">
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs font-medium text-ink2">{draft.title}</span>
-            <div className="flex">
-              {draft.subject && <CopyButton text={draft.subject} label="Subject" />}
-              <CopyButton text={draft.body} label={draft.subject ? "Body" : "Copy"} />
-            </div>
-          </div>
-          <p className="clamp-3 whitespace-pre-line text-sm leading-relaxed text-ink">{draft.body}</p>
-        </div>
+    <button
+      type={type}
+      disabled={disabled || loading}
+      className={cn(
+        "inline-flex select-none items-center justify-center gap-2 whitespace-nowrap rounded-lg font-medium transition active:scale-[0.98] disabled:active:scale-100",
+        size === "sm" ? "h-8 px-3 text-sm" : "h-9 px-3.5 text-sm",
+        VARIANTS[variant],
+        className,
       )}
-      {lead.drafts.length > 1 && (
-        <div className="mt-2 rounded-xl bg-sunken/70 p-3">
-          <div className="mb-1 flex items-center justify-between">
-            <span className="text-xs font-medium text-ink2">{lead.drafts[1].title}</span>
-            <CopyButton text={lead.drafts[1].body} />
-          </div>
-          <p className="clamp-2 whitespace-pre-line text-sm leading-relaxed text-ink">{lead.drafts[1].body}</p>
-        </div>
-      )}
+      {...rest}
+    >
+      {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+      {children}
+    </button>
+  );
+}
 
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {canSendOnLinkedIn(lead) && <SendOnLinkedIn lead={lead} size="sm" primary={!lead.buttons.some((b) => b.action === "email_sent")} />}
-        {(canSendOnLinkedIn(lead) ? withSendOnLinkedIn(lead.buttons) : lead.buttons).map((b) => (
-          <Button key={b.action + (b.days ?? "")} size="sm" variant={b.tone === "primary" ? "primary" : b.tone === "danger" ? "danger" : "secondary"} loading={busy === b.action + (b.days ?? "")} disabled={!!busy} onClick={() => act(b)}>
-            {b.label}
-          </Button>
-        ))}
-      </div>
-    </article>
+export function IconButton({ label, children, className, ...rest }: ButtonHTMLAttributes<HTMLButtonElement> & { label: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      className={cn("inline-flex h-8 w-8 items-center justify-center rounded-lg text-ink2 transition hover:bg-sunken hover:text-ink", className)}
+      {...rest}
+    >
+      {children}
+    </button>
   );
 }
